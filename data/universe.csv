@@ -1,0 +1,25 @@
+ticker,name,sector,subsector,cap_size,held_berkshire,held_hh_duan,notes
+CCJ,Cameco Corp,nuclear_energy,uranium_miner_fuel,large,N,N,"加拿大公司, NYSE上市"
+LEU,Centrus Energy Corp,nuclear_energy,uranium_miner_fuel,mid,N,N,"NYSE American; 市值来源间分歧大(约$1.8B至$4B+), cap_size待核实; 2026-11与OKLO签HALEU供应协议"
+CEG,Constellation Energy Corp,nuclear_energy,utility_operator,large,N,N,"2022-02由Exelon分拆, 历史>1年"
+VST,Vistra Corp,nuclear_energy,utility_operator,large,N,N,
+NEE,NextEra Energy Inc,nuclear_energy,utility_operator,large,N,N,"2026-05-18宣布全股票收购Dominion(D), 交易未完成, 存续公司保留NEE代码; 事件风险"
+OKLO,Oklo Inc,nuclear_energy,equipment_reactor_smr,mid,N,N,"2024-05经SPAC上市; 2026年跌约60%, 市值约$3.8B(2026-11); 高波动"
+GEV,GE Vernova Inc,nuclear_energy,equipment_reactor_smr,large,N,N,"2024-04由GE分拆, 历史>2年; 燃气轮机/电网/BWRX-300 SMR"
+FSLR,First Solar Inc,nuclear_energy,clean_energy,large,N,N,
+NVDA,NVIDIA Corp,chips,designer,large,N,Y,
+AMD,Advanced Micro Devices,chips,designer,large,N,N,
+AVGO,Broadcom Inc,chips,designer,large,N,N,
+CRDO,Credo Technology Group,chips,designer,large,N,Y,"2022-01 IPO; 市值约$19-31B(2026-11, 来源分歧), 波动大"
+TSM,Taiwan Semiconductor (ADR),chips,foundry,large,N,N,ADR
+INTC,Intel Corp,chips,foundry_idm,large,N,N,IDM+代工
+ASML,ASML Holding NV (NY shares),chips,equipment,large,N,N,"荷兰公司, Nasdaq纽约注册股"
+MU,Micron Technology,chips,memory,large,N,N,
+JPM,JPMorgan Chase & Co,finance,bank,large,N,N,
+BAC,Bank of America,finance,bank,large,Y,N,
+GS,Goldman Sachs,finance,bank_investment,large,N,N,
+V,Visa Inc,finance,payments,large,N,N,
+AXP,American Express,finance,payments,large,Y,N,
+MCO,Moody's Corp,finance,ratings_data,large,Y,N,
+BRK-B,Berkshire Hathaway Cl B,finance,insurance_conglomerate,large,N,Y,"held_berkshire不适用(自身), 填N"
+CB,Chubb Ltd,finance,insurer,large,Y,N,

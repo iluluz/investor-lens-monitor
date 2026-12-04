@@ -1,0 +1,3 @@
+# ipo-copilot 配置（Step 0 占位）
+# quiet_period_days: 占位值，待 V5 人工核对 3-5 个样本的首次分析师覆盖日期后更新
+quiet_period_days: 25

@@ -1,0 +1,49 @@
+ticker,name,sector,subsector,cap_size,held_berkshire,held_hh_duan,held_fundsmith,held_tci,held_baillie_gifford,notes
+CCJ,Cameco Corp,nuclear_energy,uranium_miner_fuel,large,N,N,N,N,N,"加拿大公司, NYSE上市"
+UEC,Uranium Energy Corp,nuclear_energy,uranium_miner_fuel,mid,N,N,N,N,N,"市值为近似值, 未逐日核实"
+NXE,NexGen Energy Ltd,nuclear_energy,uranium_miner_fuel,mid,N,N,N,N,N,"加拿大公司, NYSE上市; 未投产(pre-revenue)"
+LEU,Centrus Energy Corp,nuclear_energy,uranium_miner_fuel,mid,N,N,N,N,N,"NYSE American; 市值来源间分歧大(约$1.8B至$4B+), cap_size待核实; 2026-11与OKLO签HALEU供应协议"
+CEG,Constellation Energy Corp,nuclear_energy,utility_operator,large,N,N,N,N,N,"2022-02由Exelon分拆, 历史>1年"
+VST,Vistra Corp,nuclear_energy,utility_operator,large,N,N,N,N,Y,
+TLN,Talen Energy Corp,nuclear_energy,utility_operator,large,N,N,N,N,N,"2024-07起Nasdaq上市(此前OTC), 历史>1年"
+NEE,NextEra Energy Inc,nuclear_energy,utility_operator,large,N,N,N,N,Y,"2026-05-18宣布全股票收购Dominion(D), 交易未完成, 存续公司保留NEE代码; 事件风险"
+DUK,Duke Energy Corp,nuclear_energy,utility_operator,large,N,N,N,N,N,
+SO,Southern Co,nuclear_energy,utility_operator,large,N,N,N,N,Y,
+BWXT,BWX Technologies Inc,nuclear_energy,equipment_reactor_smr,large,N,N,N,N,N,
+OKLO,Oklo Inc,nuclear_energy,equipment_reactor_smr,mid,N,N,N,N,N,"2024-05经SPAC上市; 2026年跌约60%, 市值约$3.8B(2026-11); 高波动"
+SMR,NuScale Power Corp,nuclear_energy,equipment_reactor_smr,small,N,N,N,N,N,"2022-05经SPAC上市; 2026-11股价约$3-5, 年内跌60-77%, 可能已降为小盘; 高波动"
+GEV,GE Vernova Inc,nuclear_energy,equipment_reactor_smr,large,N,N,Y,N,N,"2024-04由GE分拆, 历史>2年; 燃气轮机/电网/BWRX-300 SMR"
+FSLR,First Solar Inc,nuclear_energy,clean_energy,large,N,N,N,N,N,
+ENPH,Enphase Energy Inc,nuclear_energy,clean_energy,mid,N,N,N,N,Y,市值约$3.0-3.4B(2026-11)
+NVDA,NVIDIA Corp,chips,designer,large,N,Y,N,N,Y,
+AMD,Advanced Micro Devices,chips,designer,large,N,N,N,N,Y,
+AVGO,Broadcom Inc,chips,designer,large,N,N,N,N,Y,
+QCOM,Qualcomm Inc,chips,designer,large,N,N,N,N,N,
+ARM,Arm Holdings plc (ADR),chips,designer,large,N,N,N,N,Y,"ADR; 2023-09 IPO, 历史>1年"
+MRVL,Marvell Technology Inc,chips,designer,large,N,N,N,N,Y,2026-02完成收购Celestial AI与XConn(代码不变)
+CRDO,Credo Technology Group,chips,designer,large,N,Y,Y,N,N,"2022-01 IPO; 市值约$19-31B(2026-11, 来源分歧), 波动大"
+TSM,Taiwan Semiconductor (ADR),chips,foundry,large,N,N,Y,N,Y,ADR
+INTC,Intel Corp,chips,foundry_idm,large,N,N,N,N,Y,IDM+代工
+ASML,ASML Holding NV (NY shares),chips,equipment,large,N,N,N,N,N,"荷兰公司, Nasdaq纽约注册股"
+AMAT,Applied Materials,chips,equipment,large,N,N,N,N,Y,
+LRCX,Lam Research,chips,equipment,large,N,N,N,N,Y,
+KLAC,KLA Corp,chips,equipment,large,N,N,N,N,Y,
+MU,Micron Technology,chips,memory,large,N,N,N,N,Y,
+TXN,Texas Instruments,chips,analog,large,N,N,Y,N,Y,
+ADI,Analog Devices,chips,analog,large,N,N,N,N,Y,
+JPM,JPMorgan Chase & Co,finance,bank,large,N,N,N,N,N,
+BAC,Bank of America,finance,bank,large,Y,N,N,N,N,
+WFC,Wells Fargo,finance,bank,large,N,N,N,N,N,
+C,Citigroup,finance,bank,large,N,N,N,N,N,
+GS,Goldman Sachs,finance,bank_investment,large,N,N,N,N,N,
+MS,Morgan Stanley,finance,bank_investment,large,N,N,N,N,N,
+ALLY,Ally Financial,finance,bank,mid,Y,N,N,N,N,"市值约$10-15B, 处于大/中盘边界; 作为中盘代表纳入"
+V,Visa Inc,finance,payments,large,N,N,Y,Y,N,
+MA,Mastercard Inc,finance,payments,large,N,N,Y,N,Y,
+AXP,American Express,finance,payments,large,Y,N,N,N,N,
+MCO,Moody's Corp,finance,ratings_data,large,Y,N,N,Y,Y,
+SPGI,S&P Global,finance,ratings_data,large,N,N,N,Y,Y,
+BLK,BlackRock Inc,finance,asset_manager,large,N,N,N,N,N,
+SCHW,Charles Schwab,finance,brokerage_asset_manager,large,N,N,N,N,N,
+BRK-B,Berkshire Hathaway Cl B,finance,insurance_conglomerate,large,N,Y,N,N,Y,"held_berkshire不适用(自身), 填N"
+CB,Chubb Ltd,finance,insurer,large,Y,N,N,N,N,

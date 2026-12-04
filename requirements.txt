@@ -1,0 +1,10 @@
+edgartools
+finnhub-python
+yfinance
+pandas
+pydantic
+anthropic
+requests
+python-dotenv
+pyyaml
+streamlit
