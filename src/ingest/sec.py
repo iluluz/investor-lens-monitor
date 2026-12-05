@@ -161,3 +161,55 @@ def fundamentals(http: Http) -> dict:
     res = append("fundamentals", pd.DataFrame(out)) if out else {"new_rows": 0}
     res["errors"] = errors
     return res
+
+
+GAPFILL_SINCE = "2025-01-01"
+CORE = {"revenue", "net_income", "equity"}
+
+
+def fundamentals_gapfill(max_filings: int = 15) -> dict:
+    """Fallback for the companyfacts lag (seen: CEG Q3 and NEE Q2-Q3 2026 missing weeks after filing;
+    TSM's FY2025 20-F there with cover facts only). For every periodic filing in `filings` whose
+    accession has no core facts yet, read that filing's own XBRL with edgartools.
+    Same table key as companyfacts rows (accession included), so when companyfacts catches up its
+    identical rows are simply deduplicated."""
+    import os
+    os.environ.setdefault("EDGAR_RATE_LIMIT_PER_SEC", env("EDGAR_RATE_LIMIT_PER_SEC") or "5")
+    import edgar
+    edgar.set_identity(env("EDGAR_IDENTITY", required=True))
+
+    fl, fu = read("filings"), read("fundamentals")
+    covered = set(fu.loc[fu["metric"].isin(CORE), "accession"])
+    todo = fl[fl["form"].isin(PERIODIC) & (fl["date"] >= GAPFILL_SINCE) & ~fl["accession"].isin(covered)]
+    todo = todo.sort_values("date", ascending=False).head(max_filings)
+    units = {"usd": "USD", "usdpershare": "USD/shares", "shares": "shares"}
+    out, errors, done = [], [], []
+    for _, r in todo.iterrows():
+        try:
+            df = edgar.get_by_accession_number(r["accession"]).xbrl().facts.to_dataframe()
+        except Exception as e:  # noqa: BLE001  one filing failing must not stop the rest
+            errors.append(f"{r['ticker']} {r['accession']}: {type(e).__name__}: {e}")
+            continue
+        df = df[~df["is_dimensioned"].astype(bool) & df["numeric_value"].notna()]
+        n0 = len(out)
+        for x in df.itertuples():
+            tax, _, concept = str(x.concept).partition(":")
+            metric = CONCEPT_TO_METRIC.get((tax, concept))
+            if not metric:
+                continue
+            instant = x.period_type == "instant"
+            end = x.period_instant if instant else x.period_end
+            if not isinstance(end, str) or end < FUND_SINCE:
+                continue
+            u = str(x.unit_ref).lower()  # companyfacts style: USD, TWD/shares, shares
+            unit = units.get(u) or (u[:-len("pershare")].upper() + "/shares" if u.endswith("pershare") else u.upper())
+            out.append({"ticker": r["ticker"], "cik": r["cik"], "metric": metric, "taxonomy": tax,
+                        "concept": concept, "unit": unit,
+                        "value": float(x.numeric_value), "period_start": "" if instant else x.period_start,
+                        "date": end, "fy": str(x.fiscal_year or ""), "fp": str(x.fiscal_period or ""),
+                        "form": r["form"], "accession": r["accession"], "as_of": r["date"],
+                        "source": "sec_filing_xbrl"})
+        done.append(f"{r['ticker']} {r['form']} {r['report_date']}: {len(out) - n0} facts")
+    res = append("fundamentals", pd.DataFrame(out)) if out else {"new_rows": 0}
+    res.update(filings=done, errors=errors)
+    return res

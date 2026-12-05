@@ -29,7 +29,16 @@ def build(asofs: list[pd.Timestamp]) -> pd.DataFrame:
             row.update(PF.snapshot(px, t, a))
             eps, close = row.get("eps_ttm"), row.get("close")
             # P/E only when EPS is in USD per US-listed share (ADR ratios / FX not handled)
-            row["pe_ttm"] = close / eps if eps and close and eps > 0 and row.get("currency") == "USD" else None
+            usd = row.get("currency") == "USD"
+            row["pe_ttm"] = close / eps if eps and close and eps > 0 and usd else None
+            # valuation given ready-made, so the agent never has to derive it (smoke test: Duan
+            # computed market value himself). Market value = price x (net income / EPS).
+            ni = row.get("net_income_ttm")
+            mcap = close * ni / eps if usd and eps and close and ni and eps > 0 and ni > 0 else None
+            fcf, eq = row.get("fcf_ttm"), row.get("equity")
+            row["market_cap_est"] = mcap
+            row["fcf_yield"] = fcf / mcap if mcap and fcf is not None and fcf == fcf else None
+            row["price_to_book"] = mcap / eq if mcap and eq and eq == eq and eq > 0 else None
             rows.append(row)
     return pd.DataFrame(rows)
 

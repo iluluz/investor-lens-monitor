@@ -107,5 +107,9 @@ def snapshot(f: pd.DataFrame, ticker: str, asof: pd.Timestamp) -> dict:
         "equity_to_assets": ratio(eq, vals.get("total_assets")),
         "capex_to_ocf": ratio(capex, ocf),
         "shareholder_returns_ttm": sum(v for v in (vals.get("dividends_paid"), vals.get("buybacks")) if v) or None,
+        # bank lens: FCF/capex/gross margin are not meaningful for banks; these are
+        "nii_share": ratio(vals.get("net_interest_income"), rev),
+        "provision_to_revenue": ratio(vals.get("credit_loss_provision"), rev),
     })
+    out["payout_ratio"] = ratio(out["shareholder_returns_ttm"], ni) if ni and ni > 0 else None
     return out

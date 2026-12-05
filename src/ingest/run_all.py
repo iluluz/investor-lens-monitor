@@ -43,6 +43,7 @@ def main(backfill: bool = False) -> int:
         job("filings", lambda: sec.filings(http))
         job("events", sec.events_from_filings)
         job("fundamentals", lambda: sec.fundamentals(http))
+        job("fundamentals_gapfill", sec.fundamentals_gapfill)
         job("holdings_13f", lambda: thirteenf.holdings(http))
     ok = [k for k, v in results.items() if v in ("ok", "partial")]
     print("summary:", results)

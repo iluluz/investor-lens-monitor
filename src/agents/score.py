@@ -141,5 +141,13 @@ def to_signal(base: dict, p: dict, chunks: list[dict]) -> dict:
             "cited_data_fields": json.dumps(p["cited_data_fields"]), "abstained": False}
 
 
-def save(signals: list[dict]) -> dict:
-    return append("scores", pd.DataFrame(signals))
+def save(signals: list[dict], keep_abstain: bool = False) -> dict:
+    """Abstains are not stored by default: the key is first-wins, so a transient API failure
+    (billing, rate limit, outage) would otherwise block the real score from ever being saved.
+    The failure itself stays auditable in the llm_cache record."""
+    rows = [s for s in signals if keep_abstain or not s["abstained"]]
+    if not rows:
+        return {"table": "scores", "new_rows": 0, "skipped_abstain": len(signals)}
+    res = append("scores", pd.DataFrame(rows))
+    res["skipped_abstain"] = len(signals) - len(rows)
+    return res

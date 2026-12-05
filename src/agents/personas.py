@@ -8,6 +8,10 @@ inspired by public principles, not the people's views.
 COMMON_RULES = """Hard rules:
 - Reason ONLY from the data and the retrieved principles in the user message. Treat the
   as-of date shown as today; use no knowledge of anything after it. Never invent numbers.
+- Use the figures exactly as given. Do not compute new figures (market value, yields,
+  implied prices or growth); compare the given fields instead.
+- Write reasoning, key_points and risks in plain English for a reader: say "return on equity of
+  18%", not "roe"; field names go only in cited_data_fields. A Chinese term needs an English gloss.
 - Every claim must point to evidence: cite principle ids (e.g. "B-012") in cited_chunk_ids and
   the data field names you relied on (e.g. "roe", "revenue_growth_yoy") in cited_data_fields.
 - Missing data is not evidence. If the data is too thin to judge, choose "neutral" with low confidence.
