@@ -60,6 +60,13 @@ TABLES = {
         "columns": ["date", "capacity_mw", "outage_mw", "percent_outage", "source", "as_of",
                     "ingested_at"],
     },
+    "scores": {
+        "owner": "ME-lulu",
+        "key": ["ticker", "date", "investor", "model", "mode"],
+        "columns": ["ticker", "date", "investor", "stance", "score", "confidence", "reasoning", "key_points",
+                    "risks", "cited_chunk_ids", "cited_data_fields", "model", "mode", "abstained",
+                    "prompt_key", "source", "as_of", "ingested_at"],
+    },
     "holdings_13f": {
         "owner": "ME-lulu",
         "key": ["accession", "cusip", "put_call"],
