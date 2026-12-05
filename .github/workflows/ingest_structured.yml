@@ -1,0 +1,48 @@
+name: ingest-structured   # ME group (lulu): filings, fundamentals, events, macro, 13F
+
+on:
+  schedule:
+    # UTC cron (DST-proof enough: both land after the 16:00 ET close all year)
+    - cron: "35 22 * * 1-5"   # 17:35 EST / 18:35 EDT
+    - cron: "35 0 * * 2-6"    # 19:35 EST / 20:35 EDT, backup run
+  workflow_dispatch:
+    inputs:
+      backfill:
+        description: "Backfill 2 years of macro data"
+        type: boolean
+        default: false
+
+concurrency:
+  group: data-writer          # shared with the PM group's workflow: one writer at a time
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  ingest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements-ingest.txt
+      - run: pip install -r requirements-ingest.txt
+      - name: Run structured ingest
+        env:
+          EDGAR_IDENTITY: ${{ secrets.EDGAR_IDENTITY }}
+          EIA_API_KEY: ${{ secrets.EIA_API_KEY }}
+        run: python -m src.ingest.run_all ${{ inputs.backfill && '--backfill' || '' }}
+      - name: Commit new data
+        if: always()
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/market
+          if git diff --cached --quiet; then echo "no new data"; exit 0; fi
+          git commit -m "data: structured ingest $(date -u +%F)"
+          git pull --rebase
+          git push
