@@ -16,16 +16,26 @@ SEC_DIR = RAW / "sec"
 SEC_DIR.mkdir(parents=True, exist_ok=True)
 FUND_SINCE = "2015-01-01"   # period_end cutoff for fundamentals (multi-year lens)
 FILINGS_SINCE = "2024-01-01"
+# Kept forms: periodic reports, current reports, insider trades, ownership, proxies, offerings of stock.
+# Dropped: 424B2/FWP/424B3 structured-note prospectuses (100k+ rows from JPM/GS/BAC, no signal).
+KEEP_FORMS = {"10-K", "10-K/A", "10-Q", "10-Q/A", "8-K", "8-K/A", "20-F", "20-F/A", "40-F", "40-F/A",
+              "6-K", "4", "SC 13D", "SC 13D/A", "SC 13G", "SC 13G/A", "SCHEDULE 13D", "SCHEDULE 13D/A",
+              "SCHEDULE 13G", "SCHEDULE 13G/A", "DEF 14A", "S-1", "S-3", "S-3ASR", "144"}
+PERIODIC = {"10-K", "10-Q", "20-F", "40-F"}
 
 # canonical metric -> candidate (taxonomy, concept); consumers pick the first that exists
 METRICS = {
     "revenue": [("us-gaap", "Revenues"), ("us-gaap", "RevenueFromContractWithCustomerExcludingAssessedTax"),
-                ("us-gaap", "SalesRevenueNet"), ("ifrs-full", "Revenue")],
-    "net_income": [("us-gaap", "NetIncomeLoss"), ("ifrs-full", "ProfitLossAttributableToOwnersOfParent"),
+                ("us-gaap", "SalesRevenueNet"), ("us-gaap", "RevenueFromContractWithCustomerIncludingAssessedTax"),
+                ("us-gaap", "RevenuesNetOfInterestExpense"), ("us-gaap", "RegulatedAndUnregulatedOperatingRevenue"),
+                ("ifrs-full", "Revenue")],
+    "net_income": [("us-gaap", "NetIncomeLoss"), ("us-gaap", "ProfitLoss"),
+                   ("us-gaap", "NetIncomeLossAvailableToCommonStockholdersBasic"), ("ifrs-full", "ProfitLossAttributableToOwnersOfParent"),
                    ("ifrs-full", "ProfitLoss")],
     "operating_income": [("us-gaap", "OperatingIncomeLoss"), ("ifrs-full", "ProfitLossFromOperatingActivities")],
     "gross_profit": [("us-gaap", "GrossProfit"), ("ifrs-full", "GrossProfit")],
-    "equity": [("us-gaap", "StockholdersEquity"), ("ifrs-full", "EquityAttributableToOwnersOfParent"),
+    "equity": [("us-gaap", "StockholdersEquity"),
+               ("us-gaap", "StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest"), ("ifrs-full", "EquityAttributableToOwnersOfParent"),
                ("ifrs-full", "Equity")],
     "total_assets": [("us-gaap", "Assets"), ("ifrs-full", "Assets")],
     "total_liabilities": [("us-gaap", "Liabilities"), ("ifrs-full", "Liabilities")],
@@ -97,7 +107,7 @@ def filings(http: Http) -> dict:
         except Exception as e:  # one company failing must not stop the rest
             errors.append(f"{t}: {e}")
             continue
-        df = df[df["filingDate"] >= FILINGS_SINCE]
+        df = df[(df["filingDate"] >= FILINGS_SINCE) & df["form"].isin(KEEP_FORMS)]
         acc = df["accessionNumber"]
         out.append(pd.DataFrame({
             "ticker": t, "cik": cik, "accession": acc, "form": df["form"], "date": df["filingDate"],
@@ -118,7 +128,11 @@ def events_from_filings() -> dict:
     e = f[(f["form"] == "8-K") & f["items"].fillna("").str.contains("2.02", regex=False)]
     df = pd.DataFrame({"ticker": e["ticker"], "date": e["date"], "event_type": "earnings_release",
                        "detail": e["url"], "source": "sec_8k_item_2.02", "as_of": e["as_of"]})
-    return append("events", df)
+    # proxy for names without 8-K 2.02 (foreign filers, OKLO): periodic report filed
+    p = f[f["form"].isin(PERIODIC)]
+    df2 = pd.DataFrame({"ticker": p["ticker"], "date": p["date"], "event_type": "periodic_report",
+                        "detail": p["form"] + " " + p["url"], "source": "sec_periodic_filing", "as_of": p["as_of"]})
+    return append("events", pd.concat([df, df2], ignore_index=True))
 
 
 def fundamentals(http: Http) -> dict:
