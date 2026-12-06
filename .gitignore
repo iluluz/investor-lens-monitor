@@ -22,3 +22,6 @@ knowledge_base/cards/dedup_report.csv
 chroma_db/
 test/
 .DS_Store
+# product layer (Christella): mock scores, local Streamlit secrets
+data/mock/
+.streamlit/secrets.toml
