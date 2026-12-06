@@ -54,6 +54,7 @@ METRICS = {
     "shares_outstanding": [("dei", "EntityCommonStockSharesOutstanding"),
                            ("us-gaap", "WeightedAverageNumberOfDilutedSharesOutstanding")],
     "dividends_paid": [("us-gaap", "PaymentsOfDividends"), ("us-gaap", "PaymentsOfDividendsCommonStock"),
+                       ("us-gaap", "PaymentsOfOrdinaryDividends"),
                        ("ifrs-full", "DividendsPaidClassifiedAsFinancingActivities")],
     "buybacks": [("us-gaap", "PaymentsForRepurchaseOfCommonStock")],
     "interest_expense": [("us-gaap", "InterestExpense")],
