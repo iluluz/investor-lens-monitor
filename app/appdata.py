@@ -14,7 +14,8 @@ from src.report import tables as T  # noqa: E402
 
 INV = T.INVESTORS
 NAMES = T.INVESTOR_NAMES
-SHORT = {i: NAMES[i].split()[0] for i in INV}
+LABEL = T.LENS_LABEL   # "Buffett lens (AI simulation)": headings, prose, legends
+SHORT = T.LENS_SHORT   # "Buffett lens": table headers and chart axes
 
 
 @st.cache_data(ttl=600, show_spinner="Loading data…")
@@ -22,16 +23,24 @@ def load() -> dict:
     return T.load_tables()
 
 
+def stop_page() -> None:
+    """End the page early, but never without the full disclaimer."""
+    footer()
+    st.stop()
+
+
 def setup(title: str) -> dict:
     """Page config + data + top banner. Call first on every page."""
     st.set_page_config(page_title=f"{title} · Investor-Lens", page_icon="🔭", layout="wide")
     t = load()
     if t.get("ranking") is None or t["ranking"].empty:
+        st.title(title)
+        st.caption(T.SHORT_DISCLAIMER)
         st.error(
             "No ranking data found. Run `python scripts/make_fixture.py` for mock data, "
-            f"or check the paths in src/report/tables.py (source = {T.SOURCE})."
+            f"or check the paths in src/report/tables.py (source = {t.get('source', T.SOURCE)})."
         )
-        st.stop()
+        stop_page()
     st.title(title)
     level, text = T.score_status(t)
     {"mock": lambda: st.warning(text, icon="🟡"), "stub": lambda: st.info(text, icon="🟠"),

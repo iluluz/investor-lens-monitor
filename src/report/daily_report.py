@@ -5,6 +5,8 @@ Usage (from the repo root):
     python -m src.report.daily_report --date 2026-12-04
     python -m src.report.daily_report --stdout         # print instead of writing
 
+Mock-score reports are written to reports/mock/ (gitignored), real ones to reports/.
+
 Reads only the ranking/scores tables and the market DB (never calls the agent).
 Every section degrades gracefully if a table is missing.
 """
@@ -38,10 +40,6 @@ def _isna(v) -> bool:
         return False
 
 
-def f_score(v) -> str:
-    return "–" if _isna(v) else f"{int(round(float(v))):+d}"
-
-
 def f_z(v) -> str:
     return "–" if _isna(v) else f"{float(v):+.2f}"
 
@@ -71,13 +69,16 @@ def md_table(df: pd.DataFrame, headers: list[str], fmt: dict | None = None) -> s
     return "\n".join(lines)
 
 
-def _score_cols(day: pd.DataFrame) -> tuple[list[str], list[str], dict]:
-    """Raw scores if we have them, else the z-scores from the ranking."""
-    use_raw = all(f"raw_{i}" in day.columns for i in INV) and day[[f"raw_{i}" for i in INV]].notna().any().any()
-    cols = [f"raw_{i}" if use_raw else f"score_{i}" for i in INV]
-    heads = [NAMES[i].split()[0] for i in INV]
-    fmt = {c: (f_score if use_raw else f_z) for c in cols}
-    return cols, heads, fmt
+def _score_cols(t: dict, day: pd.DataFrame) -> tuple[list[str], list[str], dict, str]:
+    """Raw lens scores if we have them (any scale), else the z-scores from the ranking."""
+    raw = T.use_raw(day)
+    scale = t.get("score_scale", "pm100")
+    cols = [f"raw_{i}" if raw else f"score_{i}" for i in INV]
+    heads = [T.LENS_SHORT[i] + ("" if raw else " (z)") for i in INV]
+    fmt = {c: ((lambda v, s=scale: T.fmt_score(v, s)) if raw else f_z) for c in cols}
+    note = (f"Lens scores {T.scale_text(scale)}, AI simulations; '{T.NO_SCORE}' = no usable score."
+            if raw else "Lens columns are z-scores across the universe (raw scores not available).")
+    return cols, heads, fmt, note
 
 
 # ---------------------------------------------------------------------------
@@ -89,18 +90,19 @@ def sec_header(t, date, day) -> str:
              "live": "🟢 LIVE scores"}[level]
     px_date = day["px_date"].dropna().max() if "px_date" in day.columns else None
     gen = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+    kb = f" · knowledge base {t['kb_version']}" if t.get("kb_version") and level != "mock" else ""
     lines = [
         f"# Investor-Lens Daily Monitor · {date}",
         "",
-        f"**{badge}** · prices through {px_date or 'n/a'} · {len(day)} stocks · generated {gen}",
+        f"**{badge}**{kb} · prices through {px_date or 'n/a'} · {len(day)} stocks · generated {gen}",
         "",
         f"> {T.SHORT_DISCLAIMER}",
     ]
     return "\n".join(lines)
 
 
-def sec_top_bottom(day) -> str:
-    cols, heads, fmt = _score_cols(day)
+def sec_top_bottom(t, day) -> str:
+    cols, heads, fmt, note = _score_cols(t, day)
     base = ["rank_overall", "ticker", "sector", *cols, "composite", "disagreement"]
     hdr = ["#", "Ticker", "Sector", *heads, "Composite (z)", "Disagreement"]
     fmt = {**fmt, "composite": f_z, "disagreement": lambda v: "–" if _isna(v) else f"{float(v):.2f}"}
@@ -109,7 +111,7 @@ def sec_top_bottom(day) -> str:
     return "\n".join([
         "## Strongest and weakest through the three lenses",
         "",
-        "Ranked by the composite of the three investor z-scores (rank 1 = strongest). A signal, not a buy list.",
+        "Ranked by the composite of the three lens z-scores (rank 1 = strongest). A signal, not a buy list. " + note,
         "",
         "**Top 5**",
         "",
@@ -121,8 +123,8 @@ def sec_top_bottom(day) -> str:
     ])
 
 
-def sec_sectors(day) -> str:
-    cols, heads, fmt = _score_cols(day)
+def sec_sectors(t, day) -> str:
+    cols, heads, fmt, _ = _score_cols(t, day)
     out = ["## By sector", ""]
     has_ret = "ret_1d" in day.columns
     for sector, g in day.groupby("sector", sort=True):
@@ -154,21 +156,34 @@ def sec_movers(day, prev) -> str:
     return "\n".join(lines)
 
 
+def _evidence(row, cards: dict) -> str:
+    """' · cards: ... · data: ...' for one lens: the principle cards and data fields the score cited."""
+    ids, fields = T.as_list(row.get("cited_chunk_ids")), T.as_list(row.get("cited_data_fields"))
+    linked = [f"[`{c}`]({cards[c]['url']})" if cards.get(c, {}).get("url") else f"`{c}`" for c in ids]
+    return (f" · cards: {', '.join(linked) or 'none'}"
+            f" · data: {', '.join(f'`{f}`' for f in fields) or 'none'}")
+
+
 def sec_disagreement(t, date, day) -> str:
     top = day.nlargest(3, "disagreement")
     s = T.scores_on(t, date)
+    scale = t.get("score_scale", "pm100")
+    cards = T.load_cards()
     lines = ["## Where the lenses disagree", "",
-             "The three names with the widest spread between investor scores, and each lens's reason.", ""]
+             "The three names with the widest spread between lens scores: each lens's reason, "
+             "the principle cards it cited and the data fields it used.", ""]
     for _, r in top.iterrows():
         lines.append(f"**{r['ticker']}** ({r['sector']}, overall #{int(r['rank_overall'])}, spread {r['disagreement']:.2f})")
         lines.append("")
         for inv in INV:
             row = s[(s["ticker"] == r["ticker"]) & (s["investor"] == inv)]
             if row.empty:
-                lines.append(f"- {NAMES[inv]}: no score")
+                lines.append(f"- {T.LENS_LABEL[inv]}: {T.NO_SCORE}")
                 continue
             row = row.iloc[-1]
-            lines.append(f"- {NAMES[inv]} {f_score(row.get('score'))}{T.stance_label(row)}: {T.first_sentence(row.get('reasoning'))}")
+            reason = T.md_escape(T.first_sentence(row.get("reasoning")))
+            lines.append(f"- {T.LENS_LABEL[inv]} {T.fmt_score(row.get('score'), scale)}{T.stance_label(row)}: "
+                         f"{reason}{_evidence(row, cards)}")
         lines.append("")
     return "\n".join(lines).rstrip()
 
@@ -226,7 +241,8 @@ def sec_news_filings(t, date, day) -> str:
     news = t.get("news")
     if news is not None and not news.empty:
         start = (pd.Timestamp(date) - timedelta(days=1)).strftime("%Y-%m-%d")
-        n = news[(news["date"] >= start) & (news["date"] <= date)].copy()
+        n, _ = T.news_window(news, start, date)  # by as_of: only news public by the report date
+        n = n.copy()
         if "headline" in n.columns:
             n = n.drop_duplicates("headline")
         n["_o"] = n["ticker"].map(order).fillna(999)
@@ -237,10 +253,8 @@ def sec_news_filings(t, date, day) -> str:
             lines.append("**News** (headline and link only)")
             lines.append("")
             for _, r in n.iterrows():
-                pub = f" · {r['publisher']}" if "publisher" in n.columns and not _isna(r.get("publisher")) else ""
-                url = r.get("url")
-                head = str(r.get("headline", "")).strip().replace("[", "(").replace("]", ")")
-                lines.append(f"- **{r['ticker']}** [{head}]({url}){pub}" if url else f"- **{r['ticker']}** {head}{pub}")
+                pub = f" · {T.md_escape(r['publisher'])}" if "publisher" in n.columns and not _isna(r.get("publisher")) else ""
+                lines.append(f"- **{r['ticker']}** {T.md_link(r.get('headline', ''), r.get('url'))}{pub}")
             lines.append("")
 
     fil = t.get("filings")
@@ -285,10 +299,10 @@ def render_report(t: dict, date: str | None = None) -> tuple[str, str]:
     prev = T.prev_date(t, date)
     parts = [
         sec_header(t, date, day),
-        sec_top_bottom(day),
+        sec_top_bottom(t, day),
         sec_movers(day, prev),
         sec_disagreement(t, date, day),
-        sec_sectors(day),
+        sec_sectors(t, day),
         sec_context(t, date, day),
         sec_news_filings(t, date, day),
         sec_footer(t),
@@ -308,8 +322,9 @@ def main() -> None:
     if args.stdout:
         print(md)
         return
-    T.REPORTS_DIR.mkdir(parents=True, exist_ok=True)
-    path = T.REPORTS_DIR / f"{date}.md"
+    out_dir = T.reports_dir(t)  # reports/mock/ for mock scores (gitignored), reports/ for real ones
+    out_dir.mkdir(parents=True, exist_ok=True)
+    path = out_dir / f"{date}.md"
     path.write_text(md, encoding="utf-8")
     print(f"wrote {path}")
 

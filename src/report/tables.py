@@ -39,6 +39,7 @@ MARKET_DIR = ROOT / "data" / "market"
 UNIVERSE_CSV = ROOT / "data" / "universe.csv"
 REPORTS_DIR = ROOT / "reports"
 CARDS_DIR = ROOT / "knowledge_base" / "cards"
+SOURCES_CSV = ROOT / "data" / "sources.csv"  # Jack's source list; source_url gives citation links
 MARKET_TABLES = [
     "prices", "news", "filings", "fundamentals", "events",
     "macro_treasury", "macro_eia_nuclear",
@@ -46,13 +47,24 @@ MARKET_TABLES = [
 
 INVESTORS = ["buffett", "munger", "duan"]
 INVESTOR_NAMES = {"buffett": "Buffett", "munger": "Munger", "duan": "Duan Yongping"}
+# value_lens.md §1: never present a lens as the person's own view.
+LENS_LABEL = {i: f"{INVESTOR_NAMES[i]} lens (AI simulation)" for i in INVESTORS}   # headings, prose, legends
+LENS_SHORT = {i: f"{INVESTOR_NAMES[i].split()[0]} lens" for i in INVESTORS}          # table headers, chart axes
 SECTOR_LABELS = {"nuclear_energy": "Nuclear / new energy", "chips": "Chips", "finance": "Finance"}
-BUFFETT_CUTOFF = "2025-12-31"  # locked rule: Buffett material only up to 2025 (Greg Abel is CEO from 2026)
+OTHER_SECTOR = "Other"  # tickers that are scored but missing from data/universe.csv
+
+# Score scale: -100..+100 today (stance x confidence); 1.0-5.0 lens scores once score.py follows
+# value_lens.md. Detected from the data; force with env LENS_SCORE_SCALE=pm100 or lens5.
+SCALES = {"pm100": (-100.0, 100.0), "lens5": (1.0, 5.0)}
+NO_SCORE = "veto / no score"
+# Dec 4 brief: Buffett material only up to 2025 (Greg Abel is CEO from 2026).
+# If the team drops the rule, set this to None (or env BUFFETT_CUTOFF=""); nothing else changes.
+BUFFETT_CUTOFF = os.getenv("BUFFETT_CUTOFF", "2025-12-31") or None
 
 
 def kb_before(investor: str, date: str | None) -> str | None:
-    """before_date for knowledge-base lookups, with the Buffett <= 2025 rule applied."""
-    if investor == "buffett":
+    """before_date for knowledge-base lookups: never after the scoring date, plus the Buffett cutoff."""
+    if investor == "buffett" and BUFFETT_CUTOFF:
         return min(date, BUFFETT_CUTOFF) if date else BUFFETT_CUTOFF
     return date
 
@@ -93,6 +105,56 @@ def to_date_str(s: pd.Series) -> pd.Series:
     return s.astype(str).str.slice(0, 10)
 
 
+def norm_tickers(s: pd.Series) -> pd.Series:
+    """Contract form (data/universe.csv): upper case, class shares with a hyphen (BRK.B / BRK/B -> BRK-B)."""
+    return s.astype(str).str.upper().str.strip().str.replace(r"[./]", "-", regex=True)
+
+
+def _na(v) -> bool:
+    try:
+        return v is None or bool(pd.isna(v))
+    except (TypeError, ValueError):
+        return False
+
+
+def detect_scale(scores: pd.DataFrame | None) -> str:
+    forced = os.getenv("LENS_SCORE_SCALE")
+    if forced in SCALES:
+        return forced
+    if scores is None or "score" not in scores.columns:
+        return "pm100"
+    s = pd.to_numeric(scores["score"], errors="coerce").dropna()
+    return "lens5" if len(s) and s.min() >= 1 and s.max() <= 5 else "pm100"
+
+
+def scale_text(scale: str) -> str:
+    return "1.0 to 5.0" if scale == "lens5" else "-100 to +100"
+
+
+def fmt_score(v, scale: str = "pm100") -> str:
+    """One raw lens score for display; a null score (value_lens veto, or not scored) is 'veto / no score'."""
+    if _na(v):
+        return NO_SCORE
+    return f"{float(v):.1f}" if scale == "lens5" else f"{int(round(float(v))):+d}"
+
+
+_CODE = re.compile(r"(```.*?```|`[^`\n]*`)", re.S)
+
+
+def md_escape(text) -> str:
+    """Escape $ outside code spans: Streamlit and GitHub render $...$ as math."""
+    if _na(text):
+        return ""
+    parts = _CODE.split(str(text))
+    return "".join(p if i % 2 else re.sub(r"(?<!\\)\$", r"\\$", p) for i, p in enumerate(parts))
+
+
+def md_link(text, url) -> str:
+    """Markdown link with escaped text; brackets in the text would break the link."""
+    label = md_escape(text).replace("[", "(").replace("]", ")").strip()
+    return f"[{label}]({url})" if isinstance(url, str) and url.startswith("http") else label
+
+
 def norm_investor(x) -> str:
     s = str(x).lower()
     for k in INVESTORS:
@@ -125,7 +187,7 @@ def as_list(x) -> list:
 
 def is_mock(tables: dict) -> bool:
     sc = tables.get("scores")
-    if SOURCE == "mock":
+    if tables.get("source", SOURCE) == "mock":
         return True
     if sc is not None and "model" in sc.columns:
         return sc["model"].astype(str).str.contains("mock", case=False).any()
@@ -136,11 +198,15 @@ def score_status(tables: dict) -> tuple[str, str]:
     """(level, text) for the banner: level is 'mock', 'stub' or 'live'."""
     if is_mock(tables):
         return "mock", "MOCK scores: placeholder agent output until the real investor agents are merged."
-    sc = tables.get("scores")
-    if sc is not None and "kb_version" in sc.columns and (sc["kb_version"].astype(str) == "stub").all():
+    if tables.get("kb_version") == "stub":
         return "stub", "LIVE scores from the investor agents, using placeholder principles (knowledge base not connected yet)."
     note = " Ranking computed from scores (ranking file not found)." if tables.get("ranking_computed") else ""
     return "live", "LIVE scores from the investor agents." + note
+
+
+def reports_dir(tables: dict) -> Path:
+    """Mock reports go to reports/mock/ (gitignored); real ones to reports/."""
+    return REPORTS_DIR / "mock" if is_mock(tables) else REPORTS_DIR
 
 
 def _read(path: Path) -> pd.DataFrame | None:
@@ -165,8 +231,8 @@ def load_universe() -> pd.DataFrame:
             tcol = next(c for c in df.columns if c in ("ticker", "symbol"))
             scol = next((c for c in df.columns if c == "sector"), None) or next((c for c in df.columns if "sector" in c), None)
             ncol = next((c for c in df.columns if c in ("name", "company", "company_name")), None)
-            out = pd.DataFrame({"ticker": df[tcol].astype(str).str.upper().str.strip()})
-            out["sector"] = df[scol].map(sector_label) if scol else "Unknown"
+            out = pd.DataFrame({"ticker": norm_tickers(df[tcol])})
+            out["sector"] = df[scol].fillna(OTHER_SECTOR).map(sector_label) if scol else OTHER_SECTOR
             out["name"] = df[ncol].astype(str) if ncol else ""
             return out
         except Exception as exc:  # noqa: BLE001
@@ -177,23 +243,41 @@ def load_universe() -> pd.DataFrame:
     return out
 
 
+def pick_kb_version(sc: pd.DataFrame) -> str:
+    """The data contract says rankings and the frontend filter on ONE kb_version.
+
+    LENS_KB_VERSION wins if set. Otherwise the newest real knowledge-base version
+    (the one with the latest scoring date, then the latest stored row); 'stub' only
+    when no real version exists yet.
+    """
+    forced = os.getenv("LENS_KB_VERSION")
+    if forced:
+        return forced
+    v = sc.assign(_v=sc["kb_version"].astype(str))
+    real = v[v["_v"] != "stub"]
+    pool = real if len(real) else v
+    sort_cols = ["date"] + (["ingested_at"] if "ingested_at" in pool.columns else [])
+    return str(pool.sort_values(sort_cols).iloc[-1]["_v"])
+
+
 def select_scores(sc: pd.DataFrame) -> pd.DataFrame:
-    """One Signal row per (ticker, date, investor).
+    """One Signal row per (ticker, date, investor), from one kb_version.
 
     lulu's scores table can hold several runs per key (model / mode / kb_version).
-    Keep: not abstained, mode 'live' over 'blind', real knowledge base over 'stub',
+    Keep: not abstained; one kb_version (see pick_kb_version); per key 'live' over
+    'blind' (history is scored blind, daily runs live, so both are kept across dates);
     then the most recently stored row.
     """
     sc = sc.copy()
     if "abstained" in sc.columns:
         sc = sc[~sc["abstained"].fillna(False).astype(bool)]
-    if "mode" in sc.columns and (sc["mode"] == "live").any():
-        sc = sc[sc["mode"] == "live"]
-    sc["_stub"] = (sc["kb_version"].astype(str) == "stub").astype(int) if "kb_version" in sc.columns else 0
-    order = ["ticker", "date", "investor", "_stub"] + (["ingested_at"] if "ingested_at" in sc.columns else [])
+    if "kb_version" in sc.columns and len(sc):
+        sc = sc[sc["kb_version"].astype(str) == pick_kb_version(sc)]
+    sc["_blind"] = (sc["mode"].astype(str) == "blind").astype(int) if "mode" in sc.columns else 0
+    order = ["ticker", "date", "investor", "_blind"] + (["ingested_at"] if "ingested_at" in sc.columns else [])
     asc = [True, True, True, True] + ([False] if "ingested_at" in sc.columns else [])
     sc = sc.sort_values(order, ascending=asc).drop_duplicates(["ticker", "date", "investor"])
-    return sc.drop(columns="_stub").reset_index(drop=True)
+    return sc.drop(columns="_blind").reset_index(drop=True)
 
 
 def compute_ranking(scores: pd.DataFrame, universe: pd.DataFrame) -> pd.DataFrame:
@@ -201,21 +285,28 @@ def compute_ranking(scores: pd.DataFrame, universe: pd.DataFrame) -> pd.DataFram
 
     Per date: z-score each investor's score across tickers; composite = mean of the
     available z-scores; disagreement = max - min of the z-scores; rank 1 = strongest.
+    A null score (veto / abstain) is not available: it stays out of the composite
+    instead of counting as an average view. Tickers missing from the universe get
+    sector 'Other'; a ticker with no available score ranks last.
     """
     s = scores[["date", "ticker", "investor", "score"]].copy()
     s["score"] = pd.to_numeric(s["score"], errors="coerce")
     g = s.groupby(["date", "investor"])["score"]
     std = g.transform("std", ddof=0).replace(0, np.nan)
-    s["z"] = ((s["score"] - g.transform("mean")) / std).fillna(0.0)
-    z = s.pivot_table(index=["date", "ticker"], columns="investor", values="z").reindex(columns=INVESTORS)
+    z = (s["score"] - g.transform("mean")) / std
+    s["z"] = z.where(s["score"].isna(), z.fillna(0.0))  # all-equal scores -> 0; null scores stay null
+    # groupby/unstack keeps a (date, ticker) row even when every lens is null (pivot_table would drop it)
+    z = s.groupby(["date", "ticker", "investor"])["z"].mean().unstack("investor").reindex(columns=INVESTORS)
     out = z.add_prefix("score_").reset_index()
     zcols = [f"score_{i}" for i in INVESTORS]
     out["composite"] = out[zcols].mean(axis=1, skipna=True)
     out["disagreement"] = out[zcols].max(axis=1) - out[zcols].min(axis=1)
     out["n_investors"] = out[zcols].notna().sum(axis=1)
     out = out.merge(universe[["ticker", "sector"]], on="ticker", how="left")
-    out["rank_overall"] = out.groupby("date")["composite"].rank(ascending=False, method="min").astype(int)
-    out["rank_sector"] = out.groupby(["date", "sector"])["composite"].rank(ascending=False, method="min").astype(int)
+    out["sector"] = out["sector"].fillna(OTHER_SECTOR)
+    rank = dict(ascending=False, method="min", na_option="bottom")
+    out["rank_overall"] = out.groupby("date")["composite"].rank(**rank).astype(int)
+    out["rank_sector"] = out.groupby(["date", "sector"])["composite"].rank(**rank).astype(int)
     cols = ["date", "ticker", "sector", *zcols, "composite", "rank_overall", "rank_sector",
             "disagreement", "n_investors"]
     return out[cols].sort_values(["date", "rank_overall"]).reset_index(drop=True)
@@ -229,7 +320,7 @@ def prepare(t: dict) -> dict:
             continue
         df = df.copy()
         if "ticker" in df.columns:
-            df["ticker"] = df["ticker"].astype(str).str.upper().str.strip()
+            df["ticker"] = norm_tickers(df["ticker"])
         if "date" in df.columns:
             df["date"] = to_date_str(df["date"])
         if "as_of" in df.columns:
@@ -250,23 +341,25 @@ def prepare(t: dict) -> dict:
     if sc is not None and len(sc):
         sc["investor"] = sc["investor"].map(norm_investor)
         t["scores"] = select_scores(sc)
+        if "kb_version" in t["scores"].columns and len(t["scores"]):
+            t["kb_version"] = str(t["scores"]["kb_version"].iloc[0])
+    t["score_scale"] = detect_scale(t.get("scores"))
 
     rk = t.get("ranking")
     if (rk is None or rk.empty) and t.get("scores") is not None and len(t["scores"]):
         rk = compute_ranking(t["scores"], uni)
         t["ranking_computed"] = True
     if rk is not None and len(rk):
-        if "sector" in rk.columns:
-            rk["sector"] = rk["sector"].map(sector_label)
-        else:
+        if "sector" not in rk.columns:
             rk = rk.merge(uni[["ticker", "sector"]], on="ticker", how="left")
+        rk["sector"] = rk["sector"].fillna(OTHER_SECTOR).map(sector_label)
         t["ranking"] = rk.sort_values(["date", "rank_overall"]).reset_index(drop=True)
     return t
 
 
 def load_tables(source: str | None = None) -> dict:
     src = source or SOURCE
-    t: dict = {"universe": load_universe()}
+    t: dict = {"universe": load_universe(), "source": src}
     for name in MARKET_TABLES:
         t[name] = _read(MARKET_DIR / f"{name}.parquet")
     t["scores"] = _read(SCORE_PATHS[src]["scores"])
@@ -274,13 +367,38 @@ def load_tables(source: str | None = None) -> dict:
     return prepare(t)
 
 
-def load_cards() -> dict:
-    """card id -> {person, principle, quote, source}, for showing what a score cited.
+def _norm_doc(s) -> str:
+    """'duan__段永平博客文章合集_2006-2018_' and '段永平/段永平博客文章合集（2006-2018）.md' -> same key."""
+    s = str(s)
+    s = s.split("__", 1)[1] if "__" in s else s
+    s = s.split("/", 1)[1] if "/" in s else s
+    s = re.sub(r"\.md$", "", s)
+    return re.sub(r"[\s_()（）\[\]]+", "_", s).strip("_").lower()
 
-    Reads Jack's committed card files (knowledge_base/cards/*.yaml) and lulu's
-    placeholder principles (src/agents/kb_stub.py) when present.
+
+def source_urls() -> dict:
+    """normalised source_doc -> source_url, from data/sources.csv (empty if no urls yet)."""
+    if not SOURCES_CSV.exists():
+        return {}
+    try:
+        df = pd.read_csv(SOURCES_CSV, encoding="utf-8-sig", dtype=str).fillna("")
+        if "source_url" not in df.columns or "file" not in df.columns:
+            return {}
+        return {_norm_doc(f): u for f, u in zip(df["file"], df["source_url"]) if u.startswith("http")}
+    except Exception as exc:  # noqa: BLE001
+        print(f"[tables] could not read sources.csv: {exc}")
+        return {}
+
+
+def load_cards() -> dict:
+    """card id -> {person, principle, quote, source, url}, for showing what a score cited.
+
+    Reads Jack's committed card files (knowledge_base/cards/*.yaml), links each card to
+    its source via data/sources.csv, and adds lulu's placeholder principles
+    (src/agents/kb_stub.py) when present.
     """
     cards: dict = {}
+    urls = source_urls()
     try:
         import yaml
 
@@ -292,6 +410,7 @@ def load_cards() -> dict:
                         "quote": c.get("quote", ""), "source": c.get("source", ""),
                         "lens": c.get("lens", []), "date": str(c.get("date", "")),
                         "explanation": c.get("explanation", ""),
+                        "url": urls.get(_norm_doc(c.get("source_doc", "")), ""),
                     }
     except Exception as exc:  # noqa: BLE001
         print(f"[tables] could not read cards: {exc}")
@@ -302,7 +421,7 @@ def load_cards() -> dict:
             for cid, text in rows:
                 cards.setdefault(cid, {"person": INVESTOR_NAMES.get(inv, inv), "principle": text,
                                        "quote": "", "source": "placeholder principle (kb_stub)",
-                                       "lens": [inv], "date": "", "explanation": ""})
+                                       "lens": [inv], "date": "", "explanation": "", "url": ""})
     except Exception:  # noqa: BLE001 - stub not merged yet
         pass
     return cards
@@ -321,7 +440,11 @@ def ranking_dates(t: dict) -> list[str]:
 def pick_date(t: dict, date: str | None) -> str:
     dates = ranking_dates(t)
     if not dates:
-        raise SystemExit("No ranking rows found. Run scripts/make_fixture.py or check SOURCE in src/report/tables.py.")
+        src = t.get("source", SOURCE)
+        paths = SCORE_PATHS.get(src, {})
+        hint = ("run python scripts/make_fixture.py" if src == "mock"
+                else f"expected {paths.get('scores')} and/or {paths.get('ranking')}")
+        raise SystemExit(f"No ranking rows found for source '{src}': {hint}.")
     if date is None:
         return dates[-1]
     eligible = [d for d in dates if d <= date]
@@ -345,12 +468,37 @@ def scores_on(t: dict, date: str) -> pd.DataFrame:
 
 
 def raw_pivot(t: dict, date: str) -> pd.DataFrame:
-    """ticker x investor raw scores (-100..100) for the day."""
+    """ticker x investor raw scores for the day (index named 'ticker', null = veto / no score)."""
     s = scores_on(t, date)
-    if s.empty:
-        return pd.DataFrame(columns=INVESTORS)
-    pv = s.pivot_table(index="ticker", columns="investor", values="score", aggfunc="last")
+    if s.empty:  # e.g. a ranking file but no scores file yet
+        return pd.DataFrame(columns=INVESTORS, index=pd.Index([], name="ticker"), dtype=float)
+    s = s.assign(score=pd.to_numeric(s["score"], errors="coerce"))
+    pv = s.groupby(["ticker", "investor"])["score"].last().unstack("investor")
     return pv.reindex(columns=INVESTORS)
+
+
+def use_raw(day: pd.DataFrame) -> bool:
+    """Show raw lens scores when there are any for the day, else the ranking's z-scores."""
+    cols = [f"raw_{i}" for i in INVESTORS]
+    return all(c in day.columns for c in cols) and bool(day[cols].notna().any().any())
+
+
+def news_window(news: pd.DataFrame, start: str, end: str) -> tuple[pd.DataFrame, str]:
+    """News public between start and end (inclusive), by as_of (contract: no look-ahead)."""
+    col = "as_of_date" if "as_of_date" in news.columns else "date"
+    return news[(news[col] >= start) & (news[col] <= end)], col
+
+
+def returns_view(prices: pd.DataFrame | None) -> pd.DataFrame | None:
+    """Derived returns instead of raw vendor prices (R8: no raw Tiingo data on screen or to the chatbot)."""
+    if prices is None or prices.empty or "px" not in prices.columns:
+        return None
+    p = prices[["ticker", "date", "px"]].dropna(subset=["px"]).sort_values(["ticker", "date"])
+    g = p.groupby("ticker")["px"]
+    out = p[["ticker", "date"]].copy()
+    out["ret_1d"] = g.pct_change().round(6)
+    out["index_100"] = (p["px"] / g.transform("first") * 100).round(4)
+    return out.reset_index(drop=True)
 
 
 def day_view(t: dict, date: str) -> pd.DataFrame:
@@ -409,19 +557,36 @@ def stance_label(row) -> str:
 
 _WORD = re.compile(r"[a-z]{3,}|[一-鿿]")
 _PERSON = {"buffett": "巴菲特", "munger": "芒格", "duan": "段永平"}
+_BUFFETT_AUTHOR = {"巴菲特", "buffett", "warren buffett"}
+_ISO_DATE = re.compile(r"\d{4}-\d{2}-\d{2}$")
+
+
+def card_allowed(person, date, before_date: str | None) -> bool:
+    """Date rule for ONE card, by its author (not by the lens asking):
+    never published after before_date; Buffett's own material also never after BUFFETT_CUTOFF,
+    whichever lens it is tagged for; an undated card is skipped whenever a date limit applies."""
+    limit = before_date
+    if BUFFETT_CUTOFF and str(person).strip().lower() in _BUFFETT_AUTHOR:
+        limit = min(limit, BUFFETT_CUTOFF) if limit else BUFFETT_CUTOFF
+    if not limit:
+        return True
+    d = "" if _na(date) else str(date)[:10]
+    return bool(_ISO_DATE.match(d)) and d <= limit
 
 
 def keyword_cards(cards: dict, investor: str, query: str, k: int = 5, before_date: str | None = None) -> list[dict]:
-    """Offline fallback when the vector DB isn't built locally: keyword overlap over the cards."""
+    """Offline fallback when the vector DB isn't built locally: keyword overlap over the cards.
+
+    before_date is the scoring date; the Buffett cutoff is applied per card author (card_allowed).
+    """
     q = set(_WORD.findall(query.lower()))
     person = _PERSON.get(investor, investor)
-    before_date = kb_before(investor, before_date)
     hits = []
     for cid, c in cards.items():
         lens = c.get("lens") or []
         if investor not in lens and c.get("person") not in (person, INVESTOR_NAMES.get(investor)):
             continue
-        if before_date and c.get("date") and str(c["date"])[:10] > before_date:
+        if not card_allowed(c.get("person"), c.get("date"), before_date):
             continue
         text = " ".join(str(c.get(f, "")) for f in ("principle", "quote", "explanation")).lower()
         score = len(q & set(_WORD.findall(text)))
@@ -429,5 +594,5 @@ def keyword_cards(cards: dict, investor: str, query: str, k: int = 5, before_dat
             hits.append((score, cid, c))
     hits.sort(key=lambda h: (-h[0], h[1]))
     return [{"id": cid, "investor": investor, "source_id": c.get("source", ""), "date": c.get("date", ""),
-             "type": "card", "text": (c.get("quote") or "") + " | " + c.get("principle", "")}
+             "type": "card", "url": c.get("url", ""), "text": (c.get("quote") or "") + " | " + c.get("principle", "")}
             for _, cid, c in hits[:k]]

@@ -65,7 +65,7 @@ def build_scores(universe: pd.DataFrame, dates: list[str], seed: int = 7) -> pd.
                 score = int(np.clip(round(level), -100, 100))
                 factor = FACTORS[inv][rng.integers(len(FACTORS[inv]))]
                 stance = "bullish" if score > 15 else ("bearish" if score < -15 else "neutral")
-                rows.append({  # same columns as lulu's scores table (src/common/schema.py on lulu/agents)
+                rows.append({  # same columns as the scores table in src/common/schema.py (main)
                     "ticker": u["ticker"],
                     "date": d,
                     "investor": inv,
@@ -84,8 +84,10 @@ def build_scores(universe: pd.DataFrame, dates: list[str], seed: int = 7) -> pd.
                     "mode": "live",
                     "kb_version": "mock",
                     "abstained": False,
+                    "prompt_key": "mock",
                     "source": "mock",
                     "as_of": d,
+                    "ingested_at": f"{d}T22:00:00Z",
                 })
     return pd.DataFrame(rows)
 

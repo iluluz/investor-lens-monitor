@@ -1,4 +1,5 @@
-"""Daily report: shows reports/YYYY-MM-DD.md, or renders one on the fly."""
+"""Daily report: shows a saved reports/[mock/]YYYY-MM-DD.md, or renders one on the fly for any ranking date."""
+import re
 import sys
 from pathlib import Path
 
@@ -11,15 +12,17 @@ from src.report.daily_report import render_report  # noqa: E402
 
 t = setup("Daily report")
 
-files = sorted(T.REPORTS_DIR.glob("*.md"), reverse=True) if T.REPORTS_DIR.exists() else []
-options = [f.stem for f in files]
-dates = list(reversed(T.ranking_dates(t)))
-choice = st.sidebar.selectbox("Report date", options or dates, index=0)
+rdir = T.reports_dir(t)  # reports/mock/ while scores are mock, reports/ for real ones
+saved = {f.stem for f in rdir.glob("*.md") if re.fullmatch(r"\d{4}-\d{2}-\d{2}", f.stem)} if rdir.exists() else set()
+dates = sorted(saved | set(T.ranking_dates(t)), reverse=True)  # saved reports AND every ranking date
+choice = st.sidebar.selectbox("Report date", dates, index=0,
+                              format_func=lambda d: f"{d} (saved)" if d in saved else d)
 
-path = T.REPORTS_DIR / f"{choice}.md"
+path = rdir / f"{choice}.md"
 if path.exists():
     md = path.read_text(encoding="utf-8")
-    st.caption(f"Saved report: reports/{choice}.md")
+    shown = path.relative_to(T.ROOT).as_posix() if path.is_relative_to(T.ROOT) else str(path)
+    st.caption(f"Saved report: {shown}")
 else:
     _, md = render_report(t, choice)
     st.caption("Rendered live (no saved file for this date yet).")
