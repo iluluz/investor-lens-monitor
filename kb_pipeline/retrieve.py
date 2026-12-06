@@ -56,12 +56,19 @@ def _date_cond(before_date):
     return [{"date_int": {"$lte": to_int(str(before_date))}}]
 
 
+def _person_cap_cond():
+    """团队规则:config.PERSON_MAX_DATE 里的人物,只用截止日期之前发表的内容。"""
+    from dates import to_int
+    return [{"$or": [{"person": {"$ne": p}}, {"date_int": {"$lte": to_int(d)}}]}
+            for p, d in config.PERSON_MAX_DATE.items()]
+
+
 def search_cards(query: str, lens: str | None = None, subscore: str | None = None, k: int = 3,
                  before_date: str | None = None):
     """查卡片。指定视角时,先查这个人自己的卡片;不够 k 张,再用其他人标了这个视角的卡片补足
     (比如巴菲特视角会用到格雷厄姆的卡片)。before_date 用于历史回测,排除之后才发表的卡片。"""
     col = _col(config.CARDS_COLLECTION)
-    base = ([{f"sub_{subscore}": True}] if subscore else []) + _date_cond(before_date)
+    base = ([{f"sub_{subscore}": True}] if subscore else []) + _date_cond(before_date) + _person_cap_cond()
     if not lens:
         return _rows(col.query(query_texts=[query], n_results=k, where=_where(base)))
     person = LENS_PERSON[lens]
@@ -106,6 +113,7 @@ def search_kb(query: str, applies_to: str | None = None, lens: str | None = None
             "source": m.get("source", ""),
             "quote": m.get("quote", ""),
             "date": m.get("date", ""),
+            "url": m.get("url", ""),
             "support": m.get("support", ""),
             "applies_to": [s for s in m.get("applies_to", "").split(",") if s],
             "distance": r["distance"],
@@ -117,7 +125,7 @@ def search_kb(query: str, applies_to: str | None = None, lens: str | None = None
 def search_raw(query: str, person: str | None = None, k: int = 3, primary_only: bool = True,
                before_date: str | None = None):
     """查原文。按 before_date 过滤之前,需要先运行 add_dates.py --raw 给原文块加上日期。"""
-    conds = _date_cond(before_date)
+    conds = _date_cond(before_date) + _person_cap_cond()
     if person:
         conds.append({"person": person})
     if primary_only:
