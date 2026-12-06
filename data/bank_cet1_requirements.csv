@@ -1,0 +1,5 @@
+ticker,rssd_name,cet1_req_pct,min_pct,scb_pct,gsib_pct,effective,source
+JPM,JPMORGAN CHASE & CO.,11.5,4.5,2.5,4.5,2026-01-01,"Federal Reserve, Large Bank Capital Requirements, June 2026, Table 1 (SCB frozen until 2027; GSIB surcharge as of 2026-01-01)"
+BAC,BANK OF AMERICA CORPORATION,10.0,4.5,2.5,3.0,2026-01-01,"Federal Reserve, Large Bank Capital Requirements, June 2026, Table 1"
+GS,"GOLDMAN SACHS GROUP, INC., THE",11.4,4.5,3.4,3.5,2026-01-01,"Federal Reserve, Large Bank Capital Requirements, June 2026, Table 1"
+AXP,AMERICAN EXPRESS COMPANY,7.0,4.5,2.5,,2026-01-01,"Federal Reserve, Large Bank Capital Requirements, June 2026, Table 1 (only used if AXP moves to the bank table)"
