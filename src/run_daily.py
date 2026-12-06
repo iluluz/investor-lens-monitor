@@ -1,6 +1,6 @@
 """Daily local run: update data -> features -> value_lens scores -> tiers -> audit.
 
-python -m src.run_daily                    full run for the latest price date (billed: ~$0.06 for 24 companies)
+python -m src.run_daily                    full run for the latest price date (billed: ~$0.18, 24 companies x 3 runs)
 python -m src.run_daily --skip-ingest      reuse the data already on disk
 python -m src.run_daily --no-score         stop before the model calls (tiers / audit from stored scores)
 python -m src.run_daily --date 2026-12-04  score a given date instead of the latest price date
@@ -9,7 +9,7 @@ Runs locally, not in GitHub Actions (the knowledge base and the API key stay on 
 A failing data job is logged and the run goes on with the data on disk; scoring only starts if
 prices and features exist for the date.
 Outputs: data/derived/value_lens/scores.parquet (all results), tiers.parquet (tier history),
-and a printed summary of tier changes since the previous run.
+data/market/scores.parquet (the product table, docs/scores_format_handover.md) and a printed summary of tier changes since the previous run.
 """
 import argparse
 import sys
@@ -71,27 +71,23 @@ def features(d: str):
 
 def score(d: str):
     from src.agents import lens as L
-    ctx = L.context(d)
-    rows = []
-    for t in universe()["ticker"]:
-        r = L.score(t, d, ctx)
-        print(f"   {t:6} {'ABSTAIN ' + r.get('checks', '') if r['abstained'] else ''}"
-              + ("" if r["abstained"] else f"B {r['buffett_score']} M {r['munger_score']} D {r['duan_score']}"), flush=True)
-        rows.append(r)
+    rows = L.score_many(list(universe()["ticker"]), d, L.context(d))  # L.RUNS runs each, averaged
+    for r in rows:
+        print(f"   {r['ticker']:6} " + ("ABSTAIN " + r.get("checks", "") if r["abstained"] else
+              f"B {r['buffett_score']} M {r['munger_score']} D {r['duan_score']} (runs {r['runs']})"), flush=True)
     return f"{L.save(rows)} saved, {sum(r['abstained'] for r in rows)} abstained"
 
 
 def tiers(d: str) -> pd.DataFrame:
+    """Tier history is rebuilt from all stored scores up to d, so the buffer always sees the date before."""
     from src.agents import lens as L
     from src.agents import tiers as T
     s = pd.read_parquet(L.OUT)
-    s = s[(s["date"] == d) & s["kb_version"].str.startswith("kb-")].drop_duplicates("ticker", keep="last")
-    hist = pd.read_parquet(TIERS) if TIERS.exists() else pd.DataFrame()
-    prev = hist[hist["date"] < d].sort_values("date").groupby(["ticker", "investor"]).tail(1) if len(hist) else None
-    t = T.tiers_for(s, prev)
-    hist = pd.concat([hist[hist["date"] != d] if len(hist) else hist, t], ignore_index=True)
+    s = s[(s["date"] <= d) & s["kb_version"].str.startswith("kb-") & ~s["abstained"].astype(bool)]
+    hist = T.history(s.drop_duplicates(["ticker", "date"], keep="last"))
     VL_DIR.mkdir(parents=True, exist_ok=True)
     hist.to_parquet(TIERS, index=False)
+    t = hist[hist["date"] == d]
     for i in T.INVESTORS:
         g = t[t["investor"] == i]
         print(f"   {i:8} " + " | ".join(f"{T.LABEL[k]}: {', '.join(sorted(g.loc[g['tier'] == k, 'ticker']))}"
@@ -100,6 +96,11 @@ def tiers(d: str) -> pd.DataFrame:
     print("   tier changes since last run: " + ("none" if ch.empty else
           "; ".join(f"{r.ticker} {r.investor} {r.prev_tier} -> {r.tier} ({r.score})" for r in ch.itertuples())))
     return t
+
+
+def export():
+    from src.agents import export_scores
+    return export_scores.main()
 
 
 def main(argv: list[str]) -> int:
@@ -121,6 +122,7 @@ def main(argv: list[str]) -> int:
     if not a.no_score:
         step("value_lens scores (Claude, billed)", lambda: score(d))
     step("tiers", lambda: tiers(d))
+    step("export scores table (data/market/scores.parquet)", export)
     from src.eval import audit_lens
     step("audit (numbers, quotes, card ids, Treasury rule)", lambda: audit_lens.main(d))
     return 0

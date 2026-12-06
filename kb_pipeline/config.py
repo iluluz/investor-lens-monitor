@@ -2,14 +2,20 @@
 知识库的全部设置都在这里。按你们的实际情况改这个文件即可,其他脚本不用动。
 """
 
+import os
 from pathlib import Path
+
+from dotenv import load_dotenv
 
 # ---------------- 路径 ----------------
 # 用仓库根目录的绝对路径,这样从任何目录运行、或被 src/ 下的代码 import 时都能找到文件
 REPO_ROOT = Path(__file__).resolve().parents[1]
 ROOT = REPO_ROOT / "knowledge_base"
+load_dotenv(REPO_ROOT / ".env")
 MD_DIR = ROOT / "md"              # 去重后的 md 文件,按人物分文件夹,见 README
-CHROMA_DIR = ROOT / "chroma_db"   # 向量库存放位置
+# 向量库存放位置。可用环境变量 KB_CHROMA_DIR 改到别处:Windows 上路径含中文时,
+# chromadb 读不了原文切块的 HNSW 索引(卡片库小,不受影响),要放到纯英文路径。
+CHROMA_DIR = Path(os.environ.get("KB_CHROMA_DIR") or ROOT / "chroma_db")
 CARDS_DIR = ROOT / "cards"        # 卡片文件(审核后的 .yaml)
 CARDS_RAW = CARDS_DIR / "extracted" / "cards_raw.jsonl"          # 模型提取的原始结果
 CARDS_PROGRESS = CARDS_DIR / "extracted" / "progress.txt"        # 已处理的段落,用于断点续跑

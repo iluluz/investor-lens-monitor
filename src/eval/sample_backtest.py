@@ -6,15 +6,13 @@ python -m src.eval.sample_backtest report   report only, from stored scores
 Dates are 4 weeks apart, so each 4-week forward return is a separate period (honest t-stats).
 Inputs are point-in-time: frozen weekly features (tag h2026w), code scores, profiles, management
 record, Form 4 trades and knowledge-base cards all filtered to the scoring date.
+Each company is scored L.RUNS times and the subscores averaged (cached runs are reused).
 Retrieval runs one company at a time; model calls run in parallel threads.
 Report: IC of each lens score and each subscore vs 4-week forward excess return (all 24, and within
 sector), next to the formula-only lenses (qualitative subscores held at 3) on the same dates.
 """
-import json
 import sys
-from concurrent.futures import ThreadPoolExecutor
 
-import anthropic
 import pandas as pd
 
 from src.agents import lens as L
@@ -29,30 +27,9 @@ OUT = DATA / "derived" / "eval"
 
 def run(workers: int = 6) -> None:
     feats = pd.read_parquet(FROZEN)
-    client = anthropic.Anthropic()
     for d in DATES:
-        ctx = L.context(d)
-        todo, rows = [], []
-        for t in sorted(feats.loc[feats["date"] == d, "ticker"]):
-            p = L.prepare(t, d, ctx, features=feats)
-            if p["cpath"].exists():
-                rec = json.loads(p["cpath"].read_text(encoding="utf-8"))
-                if "parsed" in rec:
-                    rows.append(L.to_row(L.assemble(p, rec["parsed"]), p["base"]))
-                    continue
-            todo.append(p)
-
-        def call(p):
-            try:
-                resp = client.messages.create(**L.request_params(p["base"]["model"], p["user"]))
-            except Exception as e:  # noqa: BLE001
-                return L.finish(p, error=f"{type(e).__name__}: {e}")
-            return L.finish(p, resp)
-
-        with ThreadPoolExecutor(workers) as ex:
-            rows += list(ex.map(call, todo))
-        n_abs = sum(r["abstained"] for r in rows)
-        print(f"{d}: {len(rows)} scored ({len(todo)} new calls), {n_abs} abstained, saved {L.save(rows)}", flush=True)
+        rows = L.score_many(sorted(feats.loc[feats["date"] == d, "ticker"]), d, L.context(d), features=feats, workers=workers)
+        print(f"{d}: {len(rows)} scored ({L.RUNS} runs each, averaged), saved {L.save(rows)}", flush=True)
 
 
 def report() -> pd.DataFrame:

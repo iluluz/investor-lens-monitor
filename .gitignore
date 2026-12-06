@@ -24,3 +24,5 @@ knowledge_base/cards/dedup_report.csv
 chroma_db/
 test/
 .DS_Store
+# downloaded archives (vector DB from Drive)
+*.zip

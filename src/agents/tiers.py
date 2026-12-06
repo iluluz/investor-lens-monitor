@@ -10,7 +10,7 @@ import json
 
 import pandas as pd
 
-FIT, WATCH, BUFFER = 3.75, 3.0, 0.1
+FIT, WATCH, BUFFER = 3.75, 3.0, 0.25  # buffer: src/eval/tier_calibration.py, with the mean of 3 runs a day
 INVESTORS = ("buffett", "munger", "duan")
 LABEL = {"fit": "fits the framework", "watch": "worth watching", "no": "does not fit"}
 
@@ -53,3 +53,13 @@ def tiers_for(scores: pd.DataFrame, prev: pd.DataFrame | None = None) -> pd.Data
                          "prev_tier": p, "changed": p is not None and p != t, "vetoes": json.dumps(vetoes, ensure_ascii=False),
                          "kb_version": r.kb_version, "model": r.model})
     return pd.DataFrame(rows)
+
+
+def history(scores: pd.DataFrame) -> pd.DataFrame:
+    """Tiers for every date in `scores`, oldest first, each date's buffer using the date before."""
+    prev, out = None, []
+    for _, g in scores.sort_values("date").groupby("date", sort=True):
+        t = tiers_for(g, prev)
+        out.append(t)
+        prev = t
+    return pd.concat(out, ignore_index=True) if out else pd.DataFrame()

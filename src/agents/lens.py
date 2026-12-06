@@ -276,7 +276,7 @@ def lens_scores(sub: dict, incentive_issue: bool) -> dict:
     for inv, w in WEIGHTS.items():
         vetoes, blocked = [], None
         if inv == "buffett":
-            if sub["management"] == 1:
+            if sub["management"] is not None and sub["management"] <= 1:
                 blocked = "Integrity concerns about management: outside the framework."
             if sub["valuation"] is not None and sub["valuation"] <= 2:
                 vetoes.append("Possibly a good business, but no margin of safety at today's price.")
@@ -392,6 +392,85 @@ def score(ticker: str, date: str, ctx: dict, client=None, features=None, seg=Non
     except Exception as e:  # noqa: BLE001
         return finish(p, error=f"{type(e).__name__}: {e}")
     return finish(p, resp)
+
+
+RUNS = 3  # independent runs per company and date; subscores are averaged (docs/tier_display_proposal.md)
+
+
+def _cached(p: dict, rep: int) -> dict:
+    """The prepared call for run `rep` (0 = the original cache file), with its cached result if any."""
+    q = dict(p)
+    if rep:
+        q["cpath"] = p["cpath"].with_name(p["cpath"].stem + f"_r{rep}.json")
+    q["rec"] = json.loads(q["cpath"].read_text(encoding="utf-8")) if q["cpath"].exists() else None
+    return q
+
+
+def combine(p: dict, outs: list[dict]) -> dict:
+    """Several assembled runs of one prompt -> one row: mean subscores, lens scores and vetoes recomputed
+    from the means, text from the run whose lens scores are closest to the combined ones."""
+    sub = {}
+    for k in SUBSCORES:
+        v = [o["subscores"][k]["score"] for o in outs if o["subscores"][k]["score"] is not None]
+        sub[k] = round(sum(v) / len(v), 2) if v else None
+    incentive = sum(bool(o["subscores"]["risk"]["incentive_issue"]) for o in outs) * 2 > len(outs)  # majority
+    ls = lens_scores(sub, incentive)
+
+    def dist(o):
+        return sum(abs((o["lenses"][i]["score"] if o["lenses"][i]["score"] is not None else 0)
+                       - (ls[i]["score"] if ls[i]["score"] is not None else 0)) for i in INVESTORS)
+    rep = min(outs, key=dist)
+    out = json.loads(json.dumps(rep, ensure_ascii=False))
+    for k in SUBSCORES:
+        out["subscores"][k]["score"] = sub[k]
+    out["subscores"]["risk"]["incentive_issue"] = incentive
+    for i in INVESTORS:
+        out["lenses"][i].update({k: ls[i][k] for k in ("score", "vetoes", "partial")})
+        got = [o["lenses"][i]["score"] for o in outs if o["lenses"][i]["score"] is not None]
+        out["lenses"][i]["spread"] = round(max(got) - min(got), 2) if len(got) > 1 else None
+    out["runs"] = len(outs)
+    row = to_row(out, p["base"])
+    row.update({"runs": len(outs), **{f"{i}_spread": out["lenses"][i]["spread"] for i in INVESTORS}})
+    return row
+
+
+def score_many(tickers, date: str, ctx: dict, runs: int = RUNS, features=None, seg=None,
+               workers: int = 6, client=None) -> list[dict]:
+    """Score companies `runs` times each (cached runs are reused) and combine them.
+    Retrieval and prompt building run one company at a time; model calls run in parallel threads."""
+    from concurrent.futures import ThreadPoolExecutor
+    preps = {t: prepare(t, date, ctx, features, seg) for t in tickers}
+    calls = {(t, r): _cached(p, r) for t, p in preps.items() for r in range(runs)}
+    todo = [k for k, q in calls.items() if not (q["rec"] and "parsed" in q["rec"])]
+    if todo:
+        client = client or anthropic.Anthropic()
+
+        def call(k):
+            q = calls[k]
+            try:
+                resp = client.messages.create(**request_params(q["base"]["model"], q["user"]))
+            except Exception as e:  # noqa: BLE001
+                finish(q, error=f"{type(e).__name__}: {e}")
+                return
+            finish(q, resp)
+        with ThreadPoolExecutor(workers) as ex:
+            list(ex.map(call, todo))
+    rows = []
+    for t, p in preps.items():
+        outs = []
+        for r in range(runs):
+            q = _cached(p, r)
+            if q["rec"] and "parsed" in q["rec"]:
+                try:
+                    outs.append(assemble(p, q["rec"]["parsed"]))
+                except Exception:  # noqa: BLE001  a malformed run is left out of the mean
+                    pass
+        if outs:
+            rows.append(combine(p, outs))
+        else:
+            rows.append({**p["base"], "abstained": True, "checks": json.dumps(["no valid run"]), "runs": 0})
+    print(f"   {date}: {len(todo)} new model calls, {sum(r['abstained'] for r in rows)} abstained", flush=True)
+    return rows
 
 
 def save(rows: list[dict]) -> int:
