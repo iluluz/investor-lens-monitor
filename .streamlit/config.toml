@@ -1,0 +1,8 @@
+# Read by `streamlit run app/Home.py` when started from the repo root.
+[server]
+# Serve on this machine only: the chatbot spends the local ANTHROPIC_API_KEY, and the
+# market data is licensed for personal use (docs/research_report.md, R8).
+address = "localhost"
+
+[browser]
+gatherUsageStats = false
