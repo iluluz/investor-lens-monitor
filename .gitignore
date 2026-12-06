@@ -16,3 +16,11 @@ data/raw/
 *.pdf
 # derived features are rebuilt from data; commit once PM prices are the source
 data/derived/
+# 知识库(Jack)
+knowledge_base/md/
+knowledge_base/chroma_db/
+knowledge_base/cards/extracted/
+knowledge_base/cards/dedup_report.csv
+chroma_db/
+test/
+.DS_Store

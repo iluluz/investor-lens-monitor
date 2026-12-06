@@ -1,0 +1,621 @@
+# 《聪明的投资者》第 8、20 章和附录 1 的 36 张卡片,已人工整理,可直接放进 knowledge_base/cards/
+# page 是书上印刷的页码。source_doc 留空;如果你把这本书的 md 也放进了原文库,填上它的 doc_id 就能从卡片跳到原文
+- card_id: ii-g8-01
+  person: 格雷厄姆
+  lens:
+  - buffett
+  - munger
+  applies_to:
+  - valuation
+  - risk
+  principle: 投资者与投机者的根本区别,在于如何对待价格波动
+  explanation: 投机者想预测波动并从中获利;投资者想以合适的价格买入并持有合适的证券。价格波动对投资者的意义只在于:低价时可以买,高价时停止买入甚至卖出。
+  when_to_use: 判断一项决策是在投资企业还是在押注行情
+  quote: ''
+  source: 《聪明的投资者》第 4 版中文版,第 8 章,第 145、158 页
+  source_doc: ''
+  page: 145
+  source_type: primary
+  date: '1973-12-31'
+  date_basis: book_default
+- card_id: ii-g8-02
+  person: 格雷厄姆
+  lens:
+  - buffett
+  - duan
+  applies_to:
+  - valuation
+  principle: 用估价代替择时:价格低于价值时买,高于价值时卖
+  explanation: 择时是猜市场下一步的走向,估价是比较价格与公允价值。依靠择时的人最终会变成投机者。对防御型投资者来说,最低要求是保证自己不买贵。
+  when_to_use: 公司股价短期大涨或大跌,需要判断是否应该行动
+  quote: ''
+  source: 《聪明的投资者》第 4 版中文版,第 8 章,第 146–147 页
+  source_doc: ''
+  page: 146
+  source_type: primary
+  date: '1973-12-31'
+  date_basis: book_default
+- card_id: ii-g8-03
+  person: 格雷厄姆
+  lens:
+  - munger
+  applies_to:
+  - risk
+  principle: 广为流行的择时方法会因被普遍采用而失效
+  explanation: 道氏理论和各种机械式的买卖方案,在被大众接受之后效果明显变差。一种简单易懂、人人都能用的赚钱方法,很难长期有效。
+  when_to_use: 分析依赖某种市场信号或流行策略时
+  quote: ''
+  source: 《聪明的投资者》第 4 版中文版,第 8 章,第 147–148、150 页
+  source_doc: ''
+  page: 147
+  source_type: primary
+  date: '1973-12-31'
+  date_basis: book_default
+- card_id: ii-g8-04
+  person: 格雷厄姆
+  lens:
+  - buffett
+  - munger
+  - duan
+  applies_to:
+  - valuation
+  - risk
+  principle: 市场先生:报价可以利用,但不必听从
+  explanation: 把市场想象成一位每天报价的合伙人,他的报价时而合理,时而因热情或恐惧而离谱。只在他的报价明显偏高时卖给他,明显偏低时从他那里买;其余时候,应根据企业的经营和财务情况来判断自己股权的价值。
+  when_to_use: 股价剧烈波动,但公司基本面没有明显变化
+  quote: ''
+  source: 《聪明的投资者》第 4 版中文版,第 8 章,第 157 页
+  source_doc: ''
+  page: 157
+  source_type: primary
+  date: '1973-12-31'
+  date_basis: book_default
+- card_id: ii-g8-05
+  person: 格雷厄姆
+  lens:
+  - buffett
+  - duan
+  applies_to:
+  - understandability
+  - valuation
+  principle: 把自己当作企业的所有者,而不是行情的观察者
+  explanation: 持股人有双重身份:企业的部分所有者,和随时可以卖出的证券持有人。真正的投资者应以企业利润和资产价值的变化来衡量自己的收益,而不是以每天的报价。价格下跌本身不构成损失,除非企业的内在价值也同步缩水。
+  when_to_use: 评估一家公司时,先问"如果不能卖出,我还愿意持有吗"
+  quote: ''
+  source: 《聪明的投资者》第 4 版中文版,第 8 章,第 152、156–157 页
+  source_doc: ''
+  page: 152
+  source_type: primary
+  date: '1973-12-31'
+  date_basis: book_default
+- card_id: ii-g8-06
+  person: 格雷厄姆
+  lens:
+  - buffett
+  applies_to:
+  - valuation
+  - risk
+  principle: 溢价越高,价值越依赖市场情绪,好公司的股价反而可能波动更大
+  explanation: 前景越好的公司,股价越远离账面价值。超出账面价值的部分越大,估值的基础越不稳固,越取决于市场的情绪。所以优质公司的股票也可能出现大幅下跌,书中举了 IBM 和施乐在 1960–1970 年代腰斩的例子。
+  when_to_use: 高估值的明星公司;估值远高于有形资产
+  quote: ''
+  source: 《聪明的投资者》第 4 版中文版,第 8 章,第 152–153 页
+  source_doc: ''
+  page: 152
+  source_type: primary
+  date: '1973-12-31'
+  date_basis: book_default
+- card_id: ii-g8-07
+  person: 格雷厄姆
+  lens:
+  - buffett
+  applies_to:
+  - financials
+  - valuation
+  principle: 稳健的股票投资要同时满足价格、盈利和财务四个条件
+  explanation: 对防御型投资者,书中建议优先考虑价格接近有形资产价值的股票(溢价不超过约三分之一),并且同时具备合理的市盈率、足够强的财务状况,以及未来几年利润至少不会下降。只看价格便宜是不够的。
+  when_to_use: 给财务质量和估值打分时;尤其适合用市价 / 有形净资产衡量的银行股
+  quote: ''
+  source: 《聪明的投资者》第 4 版中文版,第 8 章,第 153 页
+  source_doc: ''
+  page: 153
+  source_type: primary
+  date: '1973-12-31'
+  date_basis: book_default
+- card_id: ii-g8-08
+  person: 格雷厄姆
+  lens:
+  - buffett
+  - munger
+  applies_to:
+  - risk
+  principle: 事先接受大幅涨跌是常态,并在财务和心理上做好准备
+  explanation: 几年之内,所持股票从低点上涨一半以上、从高点下跌三分之一以上,都是可以预期的情况。投资者应提前接受这一点,而不是只想着有利的情形。
+  when_to_use: 评估持仓的波动和下行风险
+  quote: ''
+  source: 《聪明的投资者》第 4 版中文版,第 8 章,第 145、151 页
+  source_doc: ''
+  page: 145
+  source_type: primary
+  date: '1973-12-31'
+  date_basis: book_default
+- card_id: ii-g8-09
+  person: 格雷厄姆
+  lens:
+  - buffett
+  - duan
+  applies_to:
+  - valuation
+  - risk
+  principle: 不在大涨后立即买入,不在大跌后立即卖出
+  explanation: 不要因为价格上涨而买,也不要因为价格下跌而卖。书中把这作为最简单、最不容易出错的行为准则。
+  when_to_use: 新闻引发股价剧烈变动后
+  quote: ''
+  source: 《聪明的投资者》第 4 版中文版,第 8 章,第 158 页
+  source_doc: ''
+  page: 158
+  source_type: primary
+  date: '1973-12-31'
+  date_basis: book_default
+- card_id: ii-g8-10
+  person: 格雷厄姆
+  lens:
+  - buffett
+  - munger
+  applies_to:
+  - management
+  principle: 长期股价表现可以用来检验管理层
+  explanation: 股东用长期的股息和股价表现判断投资是否成功,同样的标准也可以用来评价管理层的成效和对股东的态度。管理层不必为短期的无端波动负责,但长期估值偏低、令人不满意,与管理层有关。
+  when_to_use: 评价管理层与企业文化
+  quote: ''
+  source: 《聪明的投资者》第 4 版中文版,第 8 章,第 158–159 页
+  source_doc: ''
+  page: 158
+  source_type: primary
+  date: '1973-12-31'
+  date_basis: book_default
+- card_id: ii-g8-11
+  person: 格雷厄姆
+  lens:
+  - buffett
+  applies_to:
+  - valuation
+  principle: 市场在极度悲观和极度乐观之间摇摆,企业本身的价值并没有那么大的变化
+  explanation: 书中以 1938 年的 A&P 公司为例:这家大型零售商的股价一度低于其营运资本,之后又因过度乐观而高估。股价的大幅变化,很多时候反映的是情绪而不是企业价值。
+  when_to_use: 公司股价跌到很低、市场普遍悲观时
+  quote: ''
+  source: 《聪明的投资者》第 4 版中文版,第 8 章,第 154–156 页
+  source_doc: ''
+  page: 154
+  source_type: primary
+  date: '1973-12-31'
+  date_basis: book_default
+- card_id: ii-z8-01
+  person: 茨威格
+  lens:
+  - buffett
+  - duan
+  applies_to:
+  - valuation
+  - risk
+  principle: 让市场先生做你的仆人,而不是主人
+  explanation: 市场先生的作用是给你报价,你的作用是判断这个报价对你是否有利。不必理会他,但可以在对自己有利时利用他。个人投资者的一大优势,是不必像基金经理那样被迫追随市场。
+  when_to_use: 面对市场一致看多或看空时
+  quote: ''
+  source: 《聪明的投资者》第 4 版中文版,第 8 章点评,第 165–166 页
+  source_doc: ''
+  page: 165
+  source_type: secondary
+  date: '2003-12-31'
+  date_basis: book_default
+- card_id: ii-z8-02
+  person: 茨威格
+  lens:
+  - munger
+  applies_to:
+  - risk
+  principle: 控制自己能控制的因素
+  explanation: 你控制不了短期回报,但可以控制交易成本、对未来的预期、风险水平、税负和自己的行为。投资不是在别人的游戏里打败别人,而是在自己的游戏里管好自己。
+  when_to_use: 制定持仓规则、复核规则时
+  quote: ''
+  source: 《聪明的投资者》第 4 版中文版,第 8 章点评,第 167–168 页
+  source_doc: ''
+  page: 167
+  source_type: secondary
+  date: '2003-12-31'
+  date_basis: book_default
+- card_id: ii-z8-03
+  person: 茨威格
+  lens:
+  - munger
+  applies_to:
+  - risk
+  principle: 损失带来的痛苦远大于同等收益带来的快乐
+  explanation: 评释引用心理学研究指出,亏损的心理痛苦大约是同等收益快乐的两倍。这种倾向容易让人在下跌时恐慌卖出,也让人习惯在价格走势中寻找并不存在的规律。
+  when_to_use: 分析投资者可能出现的非理性行为;芒格视角下的心理误判
+  quote: ''
+  source: 《聪明的投资者》第 4 版中文版,第 8 章点评,第 168–169 页
+  source_doc: ''
+  page: 168
+  source_type: secondary
+  date: '2003-12-31'
+  date_basis: book_default
+- card_id: ii-z8-04
+  person: 茨威格
+  lens:
+  - duan
+  - buffett
+  applies_to:
+  - risk
+  principle: 对长期投资者来说,每天的价格波动并不重要
+  explanation: 投资期限是十年、二十年时,短期波动对结果的影响很小。减少查看行情的频率,把注意力放在长期目标上,可以避免被情绪带着走。
+  when_to_use: 判断一条新闻是否值得采取行动
+  quote: ''
+  source: 《聪明的投资者》第 4 版中文版,第 8 章点评,第 171 页
+  source_doc: ''
+  page: 171
+  source_type: secondary
+  date: '2003-12-31'
+  date_basis: book_default
+- card_id: ii-g20-01
+  person: 格雷厄姆
+  lens:
+  - buffett
+  - munger
+  - duan
+  applies_to:
+  - valuation
+  - risk
+  principle: 安全边际是稳健投资的核心,它让你不必准确预测未来
+  explanation: 书中把稳健投资的秘密归结为"安全边际"。安全边际足够大时,即使未来的利润不如过去,投资者也不会因此遭受严重损失,所以不需要对未来做出精确的预测。
+  when_to_use: 所有估值判断;给估值与安全边际打分
+  quote: ''
+  source: 《聪明的投资者》第 4 版中文版,第 20 章,第 400–401 页
+  source_doc: ''
+  page: 400
+  source_type: primary
+  date: '1973-12-31'
+  date_basis: book_default
+- card_id: ii-g20-02
+  person: 格雷厄姆
+  lens:
+  - buffett
+  applies_to:
+  - valuation
+  principle: 股票的安全边际:盈利收益率明显高于债券利率
+  explanation: 对一般的股票,安全边际体现为预期盈利能力(约等于市盈率的倒数)显著高于债券利率。多出的部分在多年累积后,可以缓冲不利的结果。书中注释提到,格雷厄姆在 1972 年认为,股票盈利收益率与债券利率已无差距,安全边际实际上消失了。
+  when_to_use: 比较估值与无风险利率;对应 skill 3.4 节第二步(自由现金流收益率对比 10 年期美债)
+  quote: ''
+  source: 《聪明的投资者》第 4 版中文版,第 20 章,第 401–402 页
+  source_doc: ''
+  page: 401
+  source_type: primary
+  date: '1973-12-31'
+  date_basis: book_default
+- card_id: ii-g20-03
+  person: 格雷厄姆
+  lens:
+  - buffett
+  applies_to:
+  - valuation
+  principle: 安全边际取决于你支付的价格
+  explanation: 同一只证券,价格较低时安全边际较大,价格较高时安全边际较小,价格再高就没有了。安全边际不是证券本身的属性,而是价格与价值之间的关系。
+  when_to_use: 好公司、但当前估值处于历史高位时
+  quote: ''
+  source: 《聪明的投资者》第 4 版中文版,第 20 章,第 403–404 页
+  source_doc: ''
+  page: 403
+  source_type: primary
+  date: '1973-12-31'
+  date_basis: book_default
+- card_id: ii-g20-04
+  person: 格雷厄姆
+  lens:
+  - buffett
+  - munger
+  applies_to:
+  - financials
+  - risk
+  principle: 最大的亏损来自景气时期买入的劣质证券
+  explanation: 投资者常把景气年份的高利润当作长期盈利能力,把业务兴旺当作安全。利润的可靠性需要经过多年、包括经济较差年份的检验,否则不能提供真正的安全边际。
+  when_to_use: 周期性行业(如 COIN 受加密行情影响);利润在景气期大增的公司
+  quote: ''
+  source: 《聪明的投资者》第 4 版中文版,第 20 章,第 403 页
+  source_doc: ''
+  page: 403
+  source_type: primary
+  date: '1973-12-31'
+  date_basis: book_default
+- card_id: ii-g20-05
+  person: 格雷厄姆
+  lens:
+  - buffett
+  - duan
+  applies_to:
+  - valuation
+  - understandability
+  principle: 成长股可以用预期利润计算安全边际,但预测必须保守
+  explanation: 用细心估算的未来利润来衡量安全边际,在理论上是可以的。风险在于成长股受追捧时,价格往往已经超出保守预测所能支持的水平。凡是与过去不同的估计,都应至少略偏保守。
+  when_to_use: 高增长、高估值的科技公司(如 NVDA、TSLA)
+  quote: ''
+  source: 《聪明的投资者》第 4 版中文版,第 20 章,第 403–404 页
+  source_doc: ''
+  page: 403
+  source_type: primary
+  date: '1973-12-31'
+  date_basis: book_default
+- card_id: ii-g20-06
+  person: 格雷厄姆
+  lens:
+  - buffett
+  applies_to:
+  - valuation
+  - risk
+  principle: 低估证券的安全边际,是估值高出价格的部分
+  explanation: 这部分差额可以吸收计算误差和不利情况。被低估的公司通常前景既不特别吸引人,也不是毫无希望;但如果前景明确很差,价格再低也不应买入。
+  when_to_use: 股价大跌后,判断是机会还是陷阱
+  quote: ''
+  source: 《聪明的投资者》第 4 版中文版,第 20 章,第 404 页
+  source_doc: ''
+  page: 404
+  source_type: primary
+  date: '1973-12-31'
+  date_basis: book_default
+- card_id: ii-g20-07
+  person: 格雷厄姆
+  lens:
+  - buffett
+  - munger
+  applies_to:
+  - risk
+  principle: 安全边际和分散化相互配合
+  explanation: 安全边际只能让盈利的机会大于亏损的机会,不能保证每一笔都不亏。持有的有安全边际的证券越多,整体盈利的可能性越大,道理与保险业务相同。书中用轮盘赌说明:赔率不利时,下注越多亏得越多;赔率有利时,下注越多越有把握。
+  when_to_use: 评估组合层面的风险;判断集中持仓是否合理
+  quote: ''
+  source: 《聪明的投资者》第 4 版中文版,第 20 章,第 404–405 页
+  source_doc: ''
+  page: 404
+  source_type: primary
+  date: '1973-12-31'
+  date_basis: book_default
+- card_id: ii-g20-08
+  person: 格雷厄姆
+  lens:
+  - buffett
+  - munger
+  applies_to:
+  - understandability
+  - risk
+  principle: 用安全边际区分投资与投机
+  explanation: 投机者也常自认为胜算较大,但依据多是主观判断,例如自信择时准确或技巧过人。真正的投资需要有数据、合理推理和实际经验支撑的安全边际。
+  when_to_use: 判断一个看多理由是有依据的,还是主观感觉
+  quote: ''
+  source: 《聪明的投资者》第 4 版中文版,第 20 章,第 405 页
+  source_doc: ''
+  page: 405
+  source_type: primary
+  date: '1973-12-31'
+  date_basis: book_default
+- card_id: ii-g20-09
+  person: 格雷厄姆
+  lens:
+  - buffett
+  - munger
+  - duan
+  applies_to:
+  - understandability
+  - management
+  - risk
+  principle: 像经营企业一样投资:四条商业原则
+  explanation: 一、了解自己在做什么,像了解自己经营的商品一样了解证券的价值;二、不要让别人管理你的业务,除非你能监督他,或有充分理由信任他的品格和能力;三、只做经过计算、获利机会较大的事,远离收益小而亏损大的事,利润应建立在计算而不是乐观之上;四、根据事实得出可靠结论后,即使别人反对也要有勇气坚持。
+  when_to_use: 综合判断;对应能力圈、管理层信任和下行风险三个子项
+  quote: ''
+  source: 《聪明的投资者》第 4 版中文版,第 20 章,第 408 页
+  source_doc: ''
+  page: 408
+  source_type: primary
+  date: '1973-12-31'
+  date_basis: book_default
+- card_id: ii-g20-10
+  person: 格雷厄姆
+  lens:
+  - buffett
+  - duan
+  applies_to:
+  - risk
+  principle: 获得满意的结果比想象中容易,获得优异的结果比想象中难
+  explanation: 只要在自身能力范围内行事,并把投资限制在稳健的防御型范围内,普通投资者就能取得令人满意的结果;想要明显超越,则需要更多的知识、判断和勇气。
+  when_to_use: 设定对分析结论的预期;避免过度自信
+  quote: ''
+  source: 《聪明的投资者》第 4 版中文版,第 20 章,第 408 页
+  source_doc: ''
+  page: 408
+  source_type: primary
+  date: '1973-12-31'
+  date_basis: book_default
+- card_id: ii-z20-01
+  person: 茨威格
+  lens:
+  - buffett
+  - munger
+  applies_to:
+  - risk
+  - valuation
+  principle: 首先,不要大幅亏损
+  explanation: 大额亏损需要极长时间才能追回。评释举例:第一年亏损一半,即使之后每年跑赢市场一倍,也要十几年才能追平;以 2000 年高点买入 JDS Uniphase 为例,即便每年回报 10%,回本也要 40 多年。安全边际的作用,就是通过拒绝高价来避免这种不可逆的损失。
+  when_to_use: 评估永久性资本损失的可能性;主要风险子项
+  quote: ''
+  source: 《聪明的投资者》第 4 版中文版,第 20 章点评,第 409–410 页
+  source_doc: ''
+  page: 409
+  source_type: secondary
+  date: '2003-12-31'
+  date_basis: book_default
+- card_id: ii-z20-02
+  person: 茨威格
+  lens:
+  - munger
+  - duan
+  applies_to:
+  - understandability
+  - risk
+  principle: 最终的风险来自投资者自身
+  explanation: 风险不只在于买了什么,更在于你是怎样的投资者。评释建议投资前问自己:我在这类决策上的经验和记录如何;我知道而交易对手不知道的东西是什么;如果判断错了,能承受多大损失,还有没有其他资产可以缓冲。
+  when_to_use: 检验分析的可靠程度;给出置信度时
+  quote: ''
+  source: 《聪明的投资者》第 4 版中文版,第 20 章点评,第 411–412 页
+  source_doc: ''
+  page: 411
+  source_type: secondary
+  date: '2003-12-31'
+  date_basis: book_default
+- card_id: ii-z20-03
+  person: 茨威格
+  lens:
+  - munger
+  applies_to:
+  - risk
+  principle: 后果比概率更重要
+  explanation: 评释借用帕斯卡赌注和伯恩斯坦的观点:在不确定的情况下做决策,判断错误时的后果比判断正确的概率更重要。任何人都难免犯错,但可以通过分散化和拒绝追逐热门,保证错误不会造成灾难性的后果。
+  when_to_use: 列出失败路径时,区分可承受的损失和致命的损失
+  quote: ''
+  source: 《聪明的投资者》第 4 版中文版,第 20 章点评,第 412–413 页
+  source_doc: ''
+  page: 412
+  source_type: secondary
+  date: '2003-12-31'
+  date_basis: book_default
+- card_id: ii-z20-04
+  person: 茨威格
+  lens:
+  - buffett
+  applies_to:
+  - valuation
+  principle: 证券没有绝对的好坏,只有便宜和昂贵
+  explanation: 评释注释指出:最好的公司,价格过高时也会变成该卖的对象;很差的公司,价格足够低时也可能值得买。2000 年把科技股当作稳妥、2002 年又认为它们风险太大的投资者,恰好把顺序弄反了。
+  when_to_use: 好公司估值过高,或差公司估值极低时
+  quote: ''
+  source: 《聪明的投资者》第 4 版中文版,第 20 章,第 406–407 页注释
+  source_doc: ''
+  page: 406
+  source_type: secondary
+  date: '2003-12-31'
+  date_basis: book_default
+- card_id: ii-b-01
+  person: 巴菲特
+  lens:
+  - buffett
+  - munger
+  applies_to:
+  - valuation
+  principle: 成功的价值投资者有一个共同点:寻找企业价值与股价之间的差异
+  explanation: 巴菲特用全国掷硬币比赛作比喻:如果赢家异常集中地来自同一个"智力部落",就不能用运气解释。这些投资者买卖的股票各不相同,但都在寻找企业价值与其股价之间的差距,而不关心在哪天、哪个月买入。
+  when_to_use: 说明价值投资方法有效性的依据
+  quote: ''
+  source: 《聪明的投资者》第 4 版中文版,附录 1,第 419–420 页
+  source_doc: ''
+  page: 419
+  source_type: primary
+  date: '1984-12-31'
+  date_basis: book_default
+- card_id: ii-b-02
+  person: 巴菲特
+  lens:
+  - buffett
+  - duan
+  applies_to:
+  - understandability
+  - valuation
+  principle: 买股票就是买企业的一部分,只需关注价格和价值
+  explanation: 价值投资者关心的只有两个变量:价格和价值。他们不讨论贝塔、资本资产定价模型或收益协方差,也不靠研究价格走势图做决策。买进一小部分股票,和买下整个企业的思考方式应当相同。
+  when_to_use: 判断分析是否抓住了企业本身
+  quote: ''
+  source: 《聪明的投资者》第 4 版中文版,附录 1,第 420–421、425 页
+  source_doc: ''
+  page: 420
+  source_type: primary
+  date: '1984-12-31'
+  date_basis: book_default
+- card_id: ii-b-03
+  person: 巴菲特
+  lens:
+  - buffett
+  - munger
+  applies_to:
+  - risk
+  - valuation
+  principle: 在价值投资中,风险和回报往往是反向的
+  explanation: 以 60 美分买入价值 1 美元的东西,比以 40 美分买入风险更大、回报却更低。巴菲特用《华盛顿邮报》的例子说明:股价越低,用贝塔衡量的"风险"越高,但实际上买得越便宜越安全。用股价波动衡量风险是错误的。
+  when_to_use: 股价大跌后,不要把波动加大等同于风险加大
+  quote: ''
+  source: 《聪明的投资者》第 4 版中文版,附录 1,第 425 页
+  source_doc: ''
+  page: 425
+  source_type: primary
+  date: '1984-12-31'
+  date_basis: book_default
+- card_id: ii-b-04
+  person: 巴菲特
+  lens:
+  - buffett
+  applies_to:
+  - valuation
+  principle: 只需大致估算内在价值,但要留出足够的安全边际
+  explanation: 投资者需要能大致估计企业的内在价值,但不需要精确。关键是不要以接近价值的价格买入,而要留出很大的余地,就像造桥时设计的承重要远超实际负载一样。
+  when_to_use: 估值不确定性较大时;决定估值分数的保守程度
+  quote: ''
+  source: 《聪明的投资者》第 4 版中文版,附录 1,第 425–426 页
+  source_doc: ''
+  page: 425
+  source_type: primary
+  date: '1984-12-31'
+  date_basis: book_default
+- card_id: ii-b-05
+  person: 巴菲特
+  lens:
+  - buffett
+  - munger
+  applies_to:
+  - valuation
+  principle: 市场经常是无效的,价格常受贪婪和恐惧左右
+  explanation: 巴菲特认为市场常常非理性,价格有时荒谬,这正是价格与价值出现差距的原因。
+  when_to_use: 当前价格与基本面明显背离时
+  quote: ''
+  source: 《聪明的投资者》第 4 版中文版,附录 1,第 425 页
+  source_doc: ''
+  page: 425
+  source_type: primary
+  date: '1984-12-31'
+  date_basis: book_default
+- card_id: ii-b-06
+  person: 巴菲特
+  lens:
+  - munger
+  applies_to:
+  - risk
+  principle: 集中持股会让业绩波动更大,但不改变方法的本质
+  explanation: 文中提到的部分投资者(包括芒格)持仓高度集中,业绩起伏较大,但同样来自以低于价值的价格买入。他们接受业绩的大起大落,以换取更高的长期回报。
+  when_to_use: 评估集中持仓的风险;芒格视角
+  quote: ''
+  source: 《聪明的投资者》第 4 版中文版,附录 1,第 423 页
+  source_doc: ''
+  page: 423
+  source_type: primary
+  date: '1984-12-31'
+  date_basis: book_default
+- card_id: ii-b-07
+  person: 巴菲特
+  lens:
+  - buffett
+  applies_to:
+  - valuation
+  principle: 价值投资不会因为广为人知而失效
+  explanation: 这一方法公开 50 年后,巴菲特仍未看到它成为主流。他认为人性中有把简单问题复杂化的倾向,所以价格与价值之间的差距会继续存在。
+  when_to_use: 回应"这个方法人人都知道,已经没用了"的质疑
+  quote: ''
+  source: 《聪明的投资者》第 4 版中文版,附录 1,第 426 页
+  source_doc: ''
+  page: 426
+  source_type: primary
+  date: '1984-12-31'
+  date_basis: book_default

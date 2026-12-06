@@ -18,7 +18,6 @@ def search_kb(investor: str, query: str, k: int = 6, before_date: str | None = N
 - `query`：英文字符串，内容见第 3 节。
 - `k`：返回条数，默认 6，按相关度从高到低排。
 - `before_date`：`"YYYY-MM-DD"` 或 `None`，含义见第 2 节。
-- 另外请在 `search.py` 里定义一个模块常量 `KB_VERSION`（例如 `"jack_v1"`），每次语料或 embedding 模型变了就改一下。打分结果会记录这个版本，这样用占位原则打的分和用你的库打的分可以分开存、分开比较。
 
 每条返回一个 dict，字段如下：
 

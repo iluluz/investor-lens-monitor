@@ -1,0 +1,6 @@
+# 建议把下面几行换成你本机实际安装的版本号(运行 pip freeze 查看),
+# 尤其是 chromadb:队友直接使用共享的向量库文件时,chromadb 版本要和建库时一致
+chromadb
+sentence-transformers   # 本地 bge-m3 向量模型;会自动装上 torch、scikit-learn、numpy
+pyyaml
+anthropic               # 提取卡片、合写卡片时需要;只检索不需要
