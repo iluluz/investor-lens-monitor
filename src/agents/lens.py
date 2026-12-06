@@ -185,7 +185,7 @@ def code_block(c: dict) -> str:
     else:
         det = {"general": f"5-year average return on equity {_pct(c.get('roe_avg'))}, lowest year {_pct(c.get('roe_min'))}; "
                           f"free cash flow positive in {_pct(c.get('fcf_pos_share'))} of years; "
-                          f"net debt / EBITDA latest {c.get('nd_ebitda_last') if VL._ok(c.get('nd_ebitda_last')) else 'n/a'}",
+                          f"net debt / EBITDA latest {format(c['nd_ebitda_last'], '.1f') if VL._ok(c.get('nd_ebitda_last')) else 'n/a'}",
                "bank": f"5-year average return on tangible equity {_pct(c.get('rotce_avg'))}, lowest {_pct(c.get('rotce_min'))}; "
                        f"CET1 ratio {_pct(c.get('cet1'))} vs requirement {_pct(c.get('cet1_req'))}; "
                        f"net charge-off rate {_pct(c.get('nco_rate_last'))} vs peer median {_pct(c.get('nco_median'))}",

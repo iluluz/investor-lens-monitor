@@ -240,6 +240,13 @@ class Inputs:
     def __init__(self):
         self.f = FF.load()
         px = PF.load()
+        # PM's Tiingo table starts 2024-12; the 10-year valuation history needs the local yfinance pull
+        # for earlier dates (same split-adjusted close; checked equal where they overlap)
+        if PF.TMP.exists() and px["source"].ne("yfinance_tmp").any():
+            tmp = pd.read_parquet(PF.TMP).assign(date=lambda d: pd.to_datetime(d["date"]))
+            first = px.groupby("ticker")["date"].min()
+            tmp = tmp[tmp["date"] < tmp["ticker"].map(first).fillna(pd.Timestamp.max)]
+            px = pd.concat([tmp, px], ignore_index=True).sort_values(["ticker", "date"])
         self.splits = splits = pd.read_parquet(RAW / "splits_tmp.parquet")
         self.close = {t: _raw_close(g.set_index("date")["close"], splits, t) for t, g in px.groupby("ticker")}
         fx = read("macro_fx")
