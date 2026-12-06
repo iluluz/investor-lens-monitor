@@ -14,3 +14,11 @@ data/kb/
 data/vectordb/
 data/raw/
 *.pdf
+# 知识库(Jack)
+knowledge_base/md/
+knowledge_base/chroma_db/
+knowledge_base/cards/extracted/
+knowledge_base/cards/dedup_report.csv
+chroma_db/
+test/
+.DS_Store
