@@ -5,6 +5,7 @@ Failure contract (adapted from virattt/ai-hedge-fund, MIT, Copyright (c) 2024 Vi
 - LLM call / parse / refusal failures ABSTAIN: score 0, abstained=True, reason kept;
 - every prompt + response is cached by hash, so an unchanged input never pays twice
   and every score can be audited later.
+Live calls (score) and the Batches API (src.agents.history) share prepare() / finish().
 """
 import hashlib
 import json
@@ -19,9 +20,12 @@ from src.common.config import DATA, env
 from src.common.store import append
 
 try:  # Jack's real retrieval when it exists, the stub otherwise
-    from src.kb.search import search_kb
+    from src.kb import search as _kb
 except ImportError:
-    from src.agents.kb_stub import search_kb
+    from src.agents import kb_stub as _kb
+search_kb = _kb.search_kb
+# which knowledge base produced the principles; part of the scores key, so stub and RAG runs coexist
+KB_VERSION = getattr(_kb, "KB_VERSION", "stub" if _kb.__name__.endswith("kb_stub") else "unversioned")
 
 CACHE = DATA / "derived" / "llm_cache"
 FEATURES = DATA / "derived" / "features.parquet"
@@ -52,7 +56,19 @@ def model_name() -> str:
     return env("ANTHROPIC_MODEL") or DEFAULT_MODEL
 
 
-def feature_row(ticker: str, date: str) -> dict:
+def prompt_version() -> str:
+    """Hash of everything fixed in the prompt (personas, rules, instructions, schema)."""
+    fixed = "\n".join(system_prompt(i) for i in ("buffett", "munger", "duan")) + INSTRUCTIONS + json.dumps(OUTPUT_SCHEMA)
+    return hashlib.sha256(fixed.encode()).hexdigest()[:12]
+
+
+def feature_row(ticker: str, date: str, features: pd.DataFrame | None = None) -> dict:
+    """features given (a frozen snapshot) -> strict lookup, never rebuilt."""
+    if features is not None:
+        hit = features[(features["ticker"] == ticker) & (features["date"] == date)]
+        if hit.empty:
+            raise KeyError(f"{ticker} {date} not in frozen features")
+        return hit.iloc[0].to_dict()
     if not FEATURES.exists():
         raise RuntimeError("features.parquet missing: run python -m src.features.build")
     f = pd.read_parquet(FEATURES)
@@ -64,19 +80,56 @@ def feature_row(ticker: str, date: str) -> dict:
     return hit.iloc[0].to_dict()
 
 
-def build_prompt(ticker: str, date: str, investor: str, blind: bool) -> tuple[str, str, list[dict]]:
-    row = feature_row(ticker, date)
-    chunks = search_kb(investor, query_for(row), k=6, before_date=date)
-    user = f"{render(row, blind)}\n\n{principles_block(chunks)}\n\n{INSTRUCTIONS}"
-    return system_prompt(investor), user, chunks
-
-
 def request_params(model: str, system: str, user: str) -> dict:
-    """Shared by live calls and the Batches API (L11)."""
     return dict(model=model, max_tokens=4000,
                 system=[{"type": "text", "text": system, "cache_control": {"type": "ephemeral"}}],
                 messages=[{"role": "user", "content": user}],
                 output_config={"effort": "low", "format": {"type": "json_schema", "schema": OUTPUT_SCHEMA}})
+
+
+def prepare(ticker: str, date: str, investor: str, blind: bool = False, features=None, rep: int = 0) -> dict:
+    """Everything needed to call the model; rep>0 = an independent repeat (noise test), cached apart."""
+    model = model_name()
+    row = feature_row(ticker, date, features)
+    chunks = search_kb(investor, query_for(row), k=6, before_date=date)
+    system, user = system_prompt(investor), f"{render(row, blind)}\n\n{principles_block(chunks)}\n\n{INSTRUCTIONS}"
+    key = hashlib.sha256(f"{model}\n{system}\n{user}".encode()).hexdigest()[:24]
+    ckey = key if rep == 0 else f"{key}_r{rep}"
+    base = {"ticker": ticker, "date": date, "investor": investor, "model": model, "mode": "blind" if blind else "live",
+            "kb_version": KB_VERSION, "prompt_key": key, "source": "claude_scoring", "as_of": date}
+    return {"base": base, "system": system, "user": user, "chunks": chunks, "cpath": CACHE / f"{ckey}.json"}
+
+
+def cached(p: dict) -> dict | None:
+    if p["cpath"].exists():
+        rec = json.loads(p["cpath"].read_text(encoding="utf-8"))
+        if "parsed" in rec:
+            return to_signal(p["base"], rec["parsed"], p["chunks"])
+    return None
+
+
+def finish(p: dict, resp=None, error: str | None = None) -> dict:
+    """Turn a model response (or an error) into a Signal row and write the cache record."""
+    rec = {"model": p["base"]["model"], "system": p["system"], "user": p["user"],
+           "called_at": datetime.now(timezone.utc).isoformat()}
+    try:
+        if error:
+            raise RuntimeError(error)
+        rec["usage"] = resp.usage.to_dict()
+        if resp.stop_reason == "refusal":
+            raise ValueError(f"refusal: {resp.stop_details}")
+        text = next(b.text for b in resp.content if b.type == "text")
+        rec["response"] = text
+        parsed = parse_output(text)
+    except Exception as e:  # noqa: BLE001  -> abstain, never a silent neutral
+        rec["error"] = f"{type(e).__name__}: {e}"
+        CACHE.mkdir(parents=True, exist_ok=True)
+        p["cpath"].write_text(json.dumps(rec, ensure_ascii=False), encoding="utf-8")
+        return abstain(p["base"], rec["error"])
+    rec["parsed"] = parsed
+    CACHE.mkdir(parents=True, exist_ok=True)
+    p["cpath"].write_text(json.dumps(rec, ensure_ascii=False), encoding="utf-8")
+    return to_signal(p["base"], parsed, p["chunks"])
 
 
 def _call(client: anthropic.Anthropic, model: str, system: str, user: str):
@@ -84,6 +137,19 @@ def _call(client: anthropic.Anthropic, model: str, system: str, user: str):
     if model in FALLBACK_OK:
         return client.beta.messages.create(betas=["server-side-fallback-2026-07-01"], fallbacks="default", **kw)
     return client.messages.create(**kw)
+
+
+def score(ticker: str, date: str, investor: str, blind: bool = False, client=None, features=None,
+          rep: int = 0) -> dict:
+    p = prepare(ticker, date, investor, blind, features, rep)
+    hit = cached(p)
+    if hit:
+        return hit
+    try:
+        resp = _call(client or anthropic.Anthropic(), p["base"]["model"], p["system"], p["user"])
+    except Exception as e:  # noqa: BLE001
+        return finish(p, error=f"{type(e).__name__}: {e}")
+    return finish(p, resp)
 
 
 def parse_output(text: str) -> dict:
@@ -97,38 +163,6 @@ def abstain(base: dict, reason: str) -> dict:
     return {**base, "stance": "abstain", "score": 0, "confidence": 0.0, "reasoning": f"abstained: {reason}",
             "key_points": "[]", "risks": "[]", "cited_chunk_ids": "[]", "cited_data_fields": "[]",
             "abstained": True}
-
-
-def score(ticker: str, date: str, investor: str, blind: bool = False, client=None) -> dict:
-    model = model_name()
-    system, user, chunks = build_prompt(ticker, date, investor, blind)
-    key = hashlib.sha256(f"{model}\n{system}\n{user}".encode()).hexdigest()[:24]
-    base = {"ticker": ticker, "date": date, "investor": investor, "model": model,
-            "mode": "blind" if blind else "live", "prompt_key": key,
-            "source": "claude_scoring", "as_of": date}
-    CACHE.mkdir(parents=True, exist_ok=True)
-    cpath = CACHE / f"{key}.json"
-    if cpath.exists():
-        rec = json.loads(cpath.read_text(encoding="utf-8"))
-        if "parsed" in rec:
-            return to_signal(base, rec["parsed"], chunks)
-    rec = {"model": model, "system": system, "user": user,
-           "called_at": datetime.now(timezone.utc).isoformat()}
-    try:
-        resp = _call(client or anthropic.Anthropic(), model, system, user)
-        rec["usage"] = resp.usage.to_dict()
-        if resp.stop_reason == "refusal":
-            raise ValueError(f"refusal: {resp.stop_details}")
-        text = next(b.text for b in resp.content if b.type == "text")
-        rec["response"] = text
-        parsed = parse_output(text)
-    except Exception as e:  # noqa: BLE001  -> abstain, never a silent neutral
-        rec["error"] = f"{type(e).__name__}: {e}"
-        cpath.write_text(json.dumps(rec, ensure_ascii=False), encoding="utf-8")
-        return abstain(base, rec["error"])
-    rec["parsed"] = parsed
-    cpath.write_text(json.dumps(rec, ensure_ascii=False), encoding="utf-8")
-    return to_signal(base, parsed, chunks)
 
 
 def to_signal(base: dict, p: dict, chunks: list[dict]) -> dict:

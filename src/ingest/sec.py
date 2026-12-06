@@ -41,12 +41,14 @@ METRICS = {
     "total_liabilities": [("us-gaap", "Liabilities"), ("ifrs-full", "Liabilities")],
     "long_term_debt": [("us-gaap", "LongTermDebtNoncurrent"), ("us-gaap", "LongTermDebt"),
                        ("us-gaap", "LongTermDebtAndCapitalLeaseObligationsIncludingCurrentMaturities"),
-                       ("ifrs-full", "NoncurrentPortionOfNoncurrentBorrowings"), ("ifrs-full", "Borrowings")],
+                       ("ifrs-full", "NoncurrentPortionOfNoncurrentBorrowings"), ("ifrs-full", "LongtermBorrowings"),
+                       ("ifrs-full", "NoncurrentPortionOfNoncurrentBondsIssued"), ("ifrs-full", "Borrowings")],
     "cash": [("us-gaap", "CashAndCashEquivalentsAtCarryingValue"), ("ifrs-full", "CashAndCashEquivalents")],
     "operating_cash_flow": [("us-gaap", "NetCashProvidedByUsedInOperatingActivities"),
                             ("ifrs-full", "CashFlowsFromUsedInOperatingActivities")],
     "capex": [("us-gaap", "PaymentsToAcquirePropertyPlantAndEquipment"), ("us-gaap", "PaymentsToAcquireProductiveAssets"),
-              ("ifrs-full", "PurchaseOfPropertyPlantAndEquipmentClassifiedAsInvestingActivities")],
+              ("ifrs-full", "PurchaseOfPropertyPlantAndEquipmentClassifiedAsInvestingActivities"),
+              ("derived", "CustomCapex")],  # company-specific tags, filled by custom_capex()
     "rnd": [("us-gaap", "ResearchAndDevelopmentExpense"), ("ifrs-full", "ResearchAndDevelopmentExpense")],
     "eps_diluted": [("us-gaap", "EarningsPerShareDiluted"), ("ifrs-full", "DilutedEarningsLossPerShare")],
     "shares_outstanding": [("dei", "EntityCommonStockSharesOutstanding"),
@@ -59,6 +61,36 @@ METRICS = {
     "noninterest_income": [("us-gaap", "NoninterestIncome")],
     "credit_loss_provision": [("us-gaap", "ProvisionForLoanLeaseAndOtherLosses"),
                               ("us-gaap", "ProvisionForCreditLosses")],
+    # --- value_lens inputs (EBITDA, net debt, ROTCE, bank credit, insurers) ---
+    "dna": [("us-gaap", "DepreciationDepletionAndAmortization"), ("us-gaap", "DepreciationAndAmortization"),
+            ("us-gaap", "DepreciationAmortizationAndAccretionNet"), ("us-gaap", "Depreciation"),
+            ("ifrs-full", "DepreciationAndAmortisationExpense"), ("ifrs-full", "AdjustmentsForDepreciationAndAmortisationExpense"),
+            ("ifrs-full", "AdjustmentsForDepreciationExpense"),
+            ("ifrs-full", "DepreciationAmortisationAndImpairmentLossReversalOfImpairmentLossRecognisedInProfitOrLoss")],
+    # current debt and short-term borrowings are separate metrics: some filers report both (additive)
+    "debt_current": [("us-gaap", "DebtCurrent"), ("us-gaap", "LongTermDebtCurrent"),
+                     ("ifrs-full", "CurrentPortionOfNoncurrentBorrowings")],
+    "short_term_borrowings": [("us-gaap", "ShortTermBorrowings"), ("us-gaap", "CommercialPaper"),
+                              ("ifrs-full", "ShorttermBorrowings")],
+    "goodwill": [("us-gaap", "Goodwill"), ("ifrs-full", "Goodwill")],
+    "intangibles": [("us-gaap", "IntangibleAssetsNetExcludingGoodwill"), ("us-gaap", "FiniteLivedIntangibleAssetsNet"),
+                    ("ifrs-full", "IntangibleAssetsOtherThanGoodwill"),
+                    ("ifrs-full", "IntangibleAssetsAndGoodwill")],  # CCJ reports both combined
+    "preferred_equity": [("us-gaap", "PreferredStockValue"), ("us-gaap", "PreferredStockValueOutstanding")],
+    "net_charge_offs": [("us-gaap", "FinancingReceivableExcludingAccruedInterestAllowanceForCreditLossWriteoffAfterRecovery"),
+                        ("us-gaap", "FinancingReceivableAllowanceForCreditLossWriteoffAfterRecovery"),
+                        ("us-gaap", "AllowanceForLoanAndLeaseLossesWriteOffsNet")],
+    "loans": [("us-gaap", "LoansAndLeasesReceivableNetOfDeferredIncome"),
+              ("us-gaap", "FinancingReceivableExcludingAccruedInterestBeforeAllowanceForCreditLoss"),
+              ("us-gaap", "LoansAndLeasesReceivableNetReportedAmount")],
+    "premiums_earned": [("us-gaap", "PremiumsEarnedNet")],
+    "claims_incurred": [("us-gaap", "PolicyholderBenefitsAndClaimsIncurredNet"),
+                        ("us-gaap", "IncurredClaimsPropertyCasualtyAndLiability")],
+    "acquisition_costs": [("us-gaap", "DeferredPolicyAcquisitionCostAmortizationExpense"),
+                          ("us-gaap", "AmortizationOfDeferredPolicyAcquisitionCosts")],
+    # V / BRK-B report EPS and shares only per share class (dropped by companyfacts); filled by class_shares()
+    "classeq_shares": [("derived", "ClassEquivalentShares")],
+    "general_admin": [("us-gaap", "OtherUnderwritingExpense"), ("us-gaap", "GeneralAndAdministrativeExpense")],
 }
 CONCEPT_TO_METRIC = {c: m for m, cands in METRICS.items() for c in cands}
 
@@ -167,7 +199,7 @@ GAPFILL_SINCE = "2025-01-01"
 CORE = {"revenue", "net_income", "equity"}
 
 
-def fundamentals_gapfill(max_filings: int = 15) -> dict:
+def fundamentals_gapfill(max_filings: int = 15, force: tuple = ()) -> dict:
     """Fallback for the companyfacts lag (seen: CEG Q3 and NEE Q2-Q3 2026 missing weeks after filing;
     TSM's FY2025 20-F there with cover facts only). For every periodic filing in `filings` whose
     accession has no core facts yet, read that filing's own XBRL with edgartools.
@@ -180,7 +212,8 @@ def fundamentals_gapfill(max_filings: int = 15) -> dict:
 
     fl, fu = read("filings"), read("fundamentals")
     covered = set(fu.loc[fu["metric"].isin(CORE), "accession"])
-    todo = fl[fl["form"].isin(PERIODIC) & (fl["date"] >= GAPFILL_SINCE) & ~fl["accession"].isin(covered)]
+    todo = fl[(fl["form"].isin(PERIODIC) & (fl["date"] >= GAPFILL_SINCE) & ~fl["accession"].isin(covered))
+              | fl["accession"].isin(force)]
     todo = todo.sort_values("date", ascending=False).head(max_filings)
     units = {"usd": "USD", "usdpershare": "USD/shares", "shares": "shares"}
     out, errors, done = [], [], []
@@ -212,4 +245,103 @@ def fundamentals_gapfill(max_filings: int = 15) -> dict:
         done.append(f"{r['ticker']} {r['form']} {r['report_date']}: {len(out) - n0} facts")
     res = append("fundamentals", pd.DataFrame(out)) if out else {"new_rows": 0}
     res.update(filings=done, errors=errors)
+    return res
+
+
+CLASS_SHARES = {"V": "class_a_diluted", "BRK-B": "b_equivalent"}
+
+
+def class_shares(since: str = "2016-01-01") -> dict:
+    """Share counts for multi-class filers, read from each 10-K (all years) and recent 10-Qs.
+    V: diluted weighted-average Class A shares (as-converted, the basis of its Class A EPS).
+    BRK-B: Class B equivalents = Class A x 1,500 + Class B (cover page counts)."""
+    import os
+    os.environ.setdefault("EDGAR_RATE_LIMIT_PER_SEC", env("EDGAR_RATE_LIMIT_PER_SEC") or "5")
+    import edgar
+    edgar.set_identity(env("EDGAR_IDENTITY", required=True))
+    ciks = _ciks()
+    have = set(read("fundamentals").query("metric == 'classeq_shares'")["accession"])
+    out, errors = [], []
+    for t, how in CLASS_SHARES.items():
+        sub = json.loads((SEC_DIR / f"submissions_{ciks[t]}.json").read_text(encoding="utf-8"))
+        r = pd.DataFrame(sub["filings"]["recent"])
+        r = r[(r["filingDate"] >= since) & (r["form"].eq("10-K") | (r["form"].eq("10-Q") & (r["filingDate"] >= "2025-01-01")))]
+        for _, x in r.iterrows():
+            if x["accessionNumber"] in have:
+                continue
+            try:
+                df = edgar.get_by_accession_number(x["accessionNumber"]).xbrl().facts.to_dataframe()
+            except Exception as e:  # noqa: BLE001
+                errors.append(f"{t} {x['accessionNumber']}: {type(e).__name__}: {e}")
+                continue
+            lab = df.get("dimension_member_label", pd.Series("", index=df.index)).fillna("").astype(str)
+            undim = ~df["is_dimensioned"].astype(bool)
+            if how == "class_a_diluted":
+                d = df[(df["concept"] == "us-gaap:WeightedAverageNumberOfDilutedSharesOutstanding")
+                       & (lab.str.contains("Class A", case=False) | undim) & df["numeric_value"].gt(0)].copy()
+                if d.empty:
+                    errors.append(f"{t} {x['accessionNumber']}: no Class A diluted shares")
+                    continue
+                d["days"] = (pd.to_datetime(d["period_end"]) - pd.to_datetime(d["period_start"])).dt.days
+                d = d.sort_values(["period_end", "days"]).iloc[-1]
+                val, end = float(d["numeric_value"]), d["period_end"]
+            else:
+                d = df[df["concept"] == "dei:EntityCommonStockSharesOutstanding"]
+                a = d[lab[d.index].str.contains("Class A", case=False)]["numeric_value"]
+                b = d[lab[d.index].str.contains("Class B", case=False)]["numeric_value"]
+                if a.empty or b.empty:
+                    errors.append(f"{t} {x['accessionNumber']}: no per-class cover shares")
+                    continue
+                val, end = float(a.iloc[0]) * 1500 + float(b.iloc[0]), x["reportDate"]
+            out.append({"ticker": t, "cik": ciks[t], "metric": "classeq_shares", "taxonomy": "derived",
+                        "concept": "ClassEquivalentShares", "unit": "shares", "value": val, "period_start": "",
+                        "date": end, "fy": "", "fp": "", "form": x["form"], "accession": x["accessionNumber"],
+                        "as_of": x["filingDate"], "source": "sec_filing_xbrl_class"})
+    res = append("fundamentals", pd.DataFrame(out)) if out else {"new_rows": 0}
+    res["errors"] = errors
+    return res
+
+
+# Capex tagged only with company-specific concepts (absent from companyfacts). NEE reports capex in
+# parts; their sum is its total capital expenditures.
+CUSTOM_CAPEX = {
+    "NVDA": (["nvda:PurchasesOfPropertyAndEquipmentAndIntangibleAssets"], "2016-01-01", "2022-06-30"),
+    # NEE renamed its tags over time (PublicUtility -> FPL; OtherCapitalExpenditures -> ...AndOtherInvestments);
+    # acquisitions (e.g. Gulf Power 2019) are excluded
+    "NEE": (["nee:CapitalExpendituresOfFPL", "nee:CapitalExpendituresOfPublicUtility", "nee:IndependentPowerInvestments",
+             "us-gaap:PaymentsForProceedsFromNuclearFuel", "nee:OtherCapitalExpendituresAndOtherInvestments",
+             "nee:OtherCapitalExpenditures"],
+            "2016-01-01", "2099-12-31"),
+}
+
+
+def custom_capex() -> dict:
+    import os
+    os.environ.setdefault("EDGAR_RATE_LIMIT_PER_SEC", env("EDGAR_RATE_LIMIT_PER_SEC") or "5")
+    import edgar
+    edgar.set_identity(env("EDGAR_IDENTITY", required=True))
+    ciks = _ciks()
+    have = set(read("fundamentals").query("concept == 'CustomCapex'")["accession"])
+    out, errors = [], []
+    for t, (concepts, start, end) in CUSTOM_CAPEX.items():
+        for f in edgar.Company(t).get_filings(form=["10-K", "10-Q"]):
+            fd = str(f.filing_date)
+            if not (start <= fd <= end) or f.accession_no in have:
+                continue
+            try:
+                df = f.xbrl().facts.to_dataframe()
+            except Exception as e:  # noqa: BLE001
+                errors.append(f"{t} {f.accession_no}: {type(e).__name__}: {e}")
+                continue
+            d = df[df["concept"].isin(concepts) & ~df["is_dimensioned"].astype(bool) & df["numeric_value"].notna()]
+            d = d.drop_duplicates(["concept", "period_start", "period_end"])
+            for (ps, pe), g in d.groupby(["period_start", "period_end"]):
+                if pe < FUND_SINCE:
+                    continue
+                out.append({"ticker": t, "cik": ciks[t], "metric": "capex", "taxonomy": "derived",
+                            "concept": "CustomCapex", "unit": "USD", "value": float(g["numeric_value"].sum()),
+                            "period_start": ps, "date": pe, "fy": "", "fp": "", "form": f.form,
+                            "accession": f.accession_no, "as_of": fd, "source": "sec_filing_xbrl_custom"})
+    res = append("fundamentals", pd.DataFrame(out)) if out else {"new_rows": 0}
+    res["errors"] = errors
     return res

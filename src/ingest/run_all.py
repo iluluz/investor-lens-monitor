@@ -8,7 +8,7 @@ import traceback
 from datetime import date
 
 from src.common.store import log_run
-from src.ingest import macro, sec, thirteenf
+from src.ingest import ffiec, macro, sec, thirteenf
 
 
 def main(backfill: bool = False) -> int:
@@ -29,6 +29,8 @@ def main(backfill: bool = False) -> int:
 
     years = [date.today().year - 1, date.today().year] if backfill else None
     job("treasury", lambda: macro.treasury(years))
+    job("fx", macro.fx)
+    job("bank_y9c", ffiec.y9c)  # reads hand-downloaded zips; skipped when none
     job("eia_nuclear", lambda: macro.eia_nuclear(days_back=730 if backfill else 30))
     try:
         http = sec.client()
@@ -44,6 +46,8 @@ def main(backfill: bool = False) -> int:
         job("events", sec.events_from_filings)
         job("fundamentals", lambda: sec.fundamentals(http))
         job("fundamentals_gapfill", sec.fundamentals_gapfill)
+        job("class_shares", sec.class_shares)
+        job("custom_capex", sec.custom_capex)
         job("holdings_13f", lambda: thirteenf.holdings(http))
     ok = [k for k, v in results.items() if v in ("ok", "partial")]
     print("summary:", results)
