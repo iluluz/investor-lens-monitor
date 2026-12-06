@@ -14,6 +14,8 @@ data/kb/
 data/vectordb/
 data/raw/
 *.pdf
+# derived features are rebuilt from data; commit once PM prices are the source
+data/derived/
 # 知识库(Jack)
 knowledge_base/md/
 knowledge_base/chroma_db/
