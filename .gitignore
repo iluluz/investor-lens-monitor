@@ -26,3 +26,7 @@ test/
 .DS_Store
 # downloaded archives (vector DB from Drive)
 *.zip
+# product layer (Christella): mock scores, reports built from mock scores, local Streamlit secrets
+data/mock/
+reports/mock/
+.streamlit/secrets.toml
