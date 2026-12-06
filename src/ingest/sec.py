@@ -1,0 +1,162 @@
+"""SEC EDGAR jobs (public data, no API key; User-Agent must name a contact).
+
+Jobs: cik_map -> filings -> events (8-K item 2.02) -> fundamentals (XBRL companyfacts).
+Fair access: we stay at <= 5 requests/s (SEC allows 10).
+"""
+import json
+from datetime import date
+
+import pandas as pd
+
+from src.common.config import RAW, env, tickers
+from src.common.http import Http
+from src.common.store import append, read
+
+SEC_DIR = RAW / "sec"
+SEC_DIR.mkdir(parents=True, exist_ok=True)
+FUND_SINCE = "2015-01-01"   # period_end cutoff for fundamentals (multi-year lens)
+FILINGS_SINCE = "2024-01-01"
+# Kept forms: periodic reports, current reports, insider trades, ownership, proxies, offerings of stock.
+# Dropped: 424B2/FWP/424B3 structured-note prospectuses (100k+ rows from JPM/GS/BAC, no signal).
+KEEP_FORMS = {"10-K", "10-K/A", "10-Q", "10-Q/A", "8-K", "8-K/A", "20-F", "20-F/A", "40-F", "40-F/A",
+              "6-K", "4", "SC 13D", "SC 13D/A", "SC 13G", "SC 13G/A", "SCHEDULE 13D", "SCHEDULE 13D/A",
+              "SCHEDULE 13G", "SCHEDULE 13G/A", "DEF 14A", "S-1", "S-3", "S-3ASR", "144"}
+PERIODIC = {"10-K", "10-Q", "20-F", "40-F"}
+
+# canonical metric -> candidate (taxonomy, concept); consumers pick the first that exists
+METRICS = {
+    "revenue": [("us-gaap", "Revenues"), ("us-gaap", "RevenueFromContractWithCustomerExcludingAssessedTax"),
+                ("us-gaap", "SalesRevenueNet"), ("us-gaap", "RevenueFromContractWithCustomerIncludingAssessedTax"),
+                ("us-gaap", "RevenuesNetOfInterestExpense"), ("us-gaap", "RegulatedAndUnregulatedOperatingRevenue"),
+                ("ifrs-full", "Revenue")],
+    "net_income": [("us-gaap", "NetIncomeLoss"), ("us-gaap", "ProfitLoss"),
+                   ("us-gaap", "NetIncomeLossAvailableToCommonStockholdersBasic"), ("ifrs-full", "ProfitLossAttributableToOwnersOfParent"),
+                   ("ifrs-full", "ProfitLoss")],
+    "operating_income": [("us-gaap", "OperatingIncomeLoss"), ("ifrs-full", "ProfitLossFromOperatingActivities")],
+    "gross_profit": [("us-gaap", "GrossProfit"), ("ifrs-full", "GrossProfit")],
+    "equity": [("us-gaap", "StockholdersEquity"),
+               ("us-gaap", "StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest"), ("ifrs-full", "EquityAttributableToOwnersOfParent"),
+               ("ifrs-full", "Equity")],
+    "total_assets": [("us-gaap", "Assets"), ("ifrs-full", "Assets")],
+    "total_liabilities": [("us-gaap", "Liabilities"), ("ifrs-full", "Liabilities")],
+    "long_term_debt": [("us-gaap", "LongTermDebtNoncurrent"), ("us-gaap", "LongTermDebt"),
+                       ("ifrs-full", "NoncurrentPortionOfNoncurrentBorrowings"), ("ifrs-full", "Borrowings")],
+    "cash": [("us-gaap", "CashAndCashEquivalentsAtCarryingValue"), ("ifrs-full", "CashAndCashEquivalents")],
+    "operating_cash_flow": [("us-gaap", "NetCashProvidedByUsedInOperatingActivities"),
+                            ("ifrs-full", "CashFlowsFromUsedInOperatingActivities")],
+    "capex": [("us-gaap", "PaymentsToAcquirePropertyPlantAndEquipment"),
+              ("ifrs-full", "PurchaseOfPropertyPlantAndEquipmentClassifiedAsInvestingActivities")],
+    "rnd": [("us-gaap", "ResearchAndDevelopmentExpense"), ("ifrs-full", "ResearchAndDevelopmentExpense")],
+    "eps_diluted": [("us-gaap", "EarningsPerShareDiluted"), ("ifrs-full", "DilutedEarningsLossPerShare")],
+    "shares_outstanding": [("dei", "EntityCommonStockSharesOutstanding"),
+                           ("us-gaap", "WeightedAverageNumberOfDilutedSharesOutstanding")],
+    "dividends_paid": [("us-gaap", "PaymentsOfDividends"), ("us-gaap", "PaymentsOfDividendsCommonStock"),
+                       ("ifrs-full", "DividendsPaidClassifiedAsFinancingActivities")],
+    "buybacks": [("us-gaap", "PaymentsForRepurchaseOfCommonStock")],
+    "interest_expense": [("us-gaap", "InterestExpense")],
+    "net_interest_income": [("us-gaap", "InterestIncomeExpenseNet")],
+    "noninterest_income": [("us-gaap", "NoninterestIncome")],
+    "credit_loss_provision": [("us-gaap", "ProvisionForLoanLeaseAndOtherLosses"),
+                              ("us-gaap", "ProvisionForCreditLosses")],
+}
+CONCEPT_TO_METRIC = {c: m for m, cands in METRICS.items() for c in cands}
+
+
+def client() -> Http:
+    return Http(env("EDGAR_IDENTITY", required=True), max_per_sec=float(env("EDGAR_RATE_LIMIT_PER_SEC") or 5))
+
+
+def cik_map(http: Http) -> dict:
+    j = http.get("https://www.sec.gov/files/company_tickers.json").json()
+    by_ticker = {v["ticker"].upper(): v for v in j.values()}
+    rows, missing = [], []
+    for t in tickers():
+        v = by_ticker.get(t) or by_ticker.get(t.replace("-", "."))
+        if not v:
+            missing.append(t)
+            continue
+        rows.append({"ticker": t, "cik": f"{int(v['cik_str']):010d}", "sec_name": v["title"],
+                     "source": "sec_company_tickers", "as_of": date.today().isoformat()})
+    res = append("cik_map", pd.DataFrame(rows))
+    res["missing"] = missing
+    return res
+
+
+def _ciks() -> dict:
+    m = read("cik_map")
+    if m.empty:
+        raise RuntimeError("cik_map is empty: run cik_map first")
+    return dict(zip(m["ticker"], m["cik"]))
+
+
+def _submission_frames(http: Http, cik: str) -> list[pd.DataFrame]:
+    j = http.get(f"https://data.sec.gov/submissions/CIK{cik}.json").json()
+    (SEC_DIR / f"submissions_{cik}.json").write_text(json.dumps(j), encoding="utf-8")
+    frames = [pd.DataFrame(j["filings"]["recent"])]
+    for f in j["filings"].get("files", []):  # older pages, only if they reach our window
+        if f.get("filingTo", "") >= FILINGS_SINCE:
+            frames.append(pd.DataFrame(http.get(f"https://data.sec.gov/submissions/{f['name']}").json()))
+    return frames
+
+
+def filings(http: Http) -> dict:
+    out, errors = [], []
+    for t, cik in _ciks().items():
+        try:
+            df = pd.concat(_submission_frames(http, cik), ignore_index=True)
+        except Exception as e:  # one company failing must not stop the rest
+            errors.append(f"{t}: {e}")
+            continue
+        df = df[(df["filingDate"] >= FILINGS_SINCE) & df["form"].isin(KEEP_FORMS)]
+        acc = df["accessionNumber"]
+        out.append(pd.DataFrame({
+            "ticker": t, "cik": cik, "accession": acc, "form": df["form"], "date": df["filingDate"],
+            "report_date": df.get("reportDate", ""), "as_of": df["acceptanceDateTime"],
+            "items": df.get("items", ""), "primary_doc": df["primaryDocument"],
+            "url": [f"https://www.sec.gov/Archives/edgar/data/{int(cik)}/{a.replace('-', '')}/{d}"
+                    for a, d in zip(acc, df["primaryDocument"])],
+            "source": "sec_submissions",
+        }))
+    res = append("filings", pd.concat(out, ignore_index=True)) if out else {"new_rows": 0}
+    res["errors"] = errors
+    return res
+
+
+def events_from_filings() -> dict:
+    """Earnings releases = 8-K with item 2.02. Foreign filers (6-K) are not covered here."""
+    f = read("filings")
+    e = f[(f["form"] == "8-K") & f["items"].fillna("").str.contains("2.02", regex=False)]
+    df = pd.DataFrame({"ticker": e["ticker"], "date": e["date"], "event_type": "earnings_release",
+                       "detail": e["url"], "source": "sec_8k_item_2.02", "as_of": e["as_of"]})
+    # proxy for names without 8-K 2.02 (foreign filers, OKLO): periodic report filed
+    p = f[f["form"].isin(PERIODIC)]
+    df2 = pd.DataFrame({"ticker": p["ticker"], "date": p["date"], "event_type": "periodic_report",
+                        "detail": p["form"] + " " + p["url"], "source": "sec_periodic_filing", "as_of": p["as_of"]})
+    return append("events", pd.concat([df, df2], ignore_index=True))
+
+
+def fundamentals(http: Http) -> dict:
+    out, errors = [], []
+    for t, cik in _ciks().items():
+        try:
+            j = http.get(f"https://data.sec.gov/api/xbrl/companyfacts/CIK{cik}.json").json()
+        except Exception as e:
+            errors.append(f"{t}: {e}")
+            continue
+        (SEC_DIR / f"companyfacts_{cik}.json").write_text(json.dumps(j), encoding="utf-8")
+        for (tax, concept), metric in CONCEPT_TO_METRIC.items():
+            node = j.get("facts", {}).get(tax, {}).get(concept)
+            if not node:
+                continue
+            for unit, facts in node["units"].items():
+                for x in facts:
+                    if x["end"] < FUND_SINCE:
+                        continue
+                    out.append({"ticker": t, "cik": cik, "metric": metric, "taxonomy": tax,
+                                "concept": concept, "unit": unit, "value": float(x["val"]),
+                                "period_start": x.get("start", ""), "date": x["end"],
+                                "fy": str(x.get("fy", "")), "fp": x.get("fp", ""), "form": x.get("form", ""),
+                                "accession": x["accn"], "as_of": x["filed"], "source": "sec_xbrl"})
+    res = append("fundamentals", pd.DataFrame(out)) if out else {"new_rows": 0}
+    res["errors"] = errors
+    return res
