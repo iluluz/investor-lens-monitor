@@ -1,5 +1,7 @@
-"""Macro / sector context: US Treasury daily par yield curve (no key), EIA nuclear outages (key)."""
+"""Macro / sector context: US Treasury daily par yield curve (no key), EIA nuclear outages (key),
+Fed H.10 exchange rates for the foreign filers (no key)."""
 import io
+import zipfile
 from datetime import date, timedelta
 
 import pandas as pd
@@ -45,3 +47,28 @@ def eia_nuclear(days_back: int = 30) -> dict:
     df["source"] = "eia_v2_nuclear_outages"
     df["as_of"] = df["date"]
     return append("macro_eia_nuclear", df)
+
+
+H10 = "https://www.federalreserve.gov/datadownload/Output.aspx?rel=H10&filetype=zip"
+FX_SERIES = {"RXI$US_N.B.EU": ("EUR", True), "RXI_N.B.CA": ("CAD", False), "RXI_N.B.TA": ("TWD", False)}
+
+
+def fx(since: str = "2015-01-01") -> dict:
+    """Daily noon buying rates for TSM (TWD), ASML (EUR), CCJ (CAD), stored as local currency per USD.
+    The Fed retires this download package on 2027-03-31 (after the project); fallback: yfinance FX."""
+    from lxml import etree
+    raw = Http(UA, max_per_sec=1).get(H10).content
+    root = etree.fromstring(zipfile.ZipFile(io.BytesIO(raw)).read("H10_data.xml"))
+    rows = []
+    for s in root.iter("{*}Series"):
+        cur, invert = FX_SERIES.get(s.get("SERIES_NAME"), (None, None))
+        if not cur:
+            continue
+        for o in s.iter("{*}Obs"):
+            v, d = float(o.get("OBS_VALUE")), o.get("TIME_PERIOD")
+            if o.get("OBS_STATUS") == "A" and v > 0 and d >= since:
+                rows.append({"date": d, "currency": cur, "per_usd": 1 / v if invert else v})
+    df = pd.DataFrame(rows)
+    df["source"] = "fed_h10"
+    df["as_of"] = df["date"]
+    return append("macro_fx", df)

@@ -29,6 +29,9 @@ The code version is `src/common/schema.py`; this page explains it. Change the sc
 | `events` | ME (lulu) | ticker, date, event_type, source | detail (earnings release = 8-K item 2.02) |
 | `macro_treasury` | ME (lulu) | date, tenor | yield_pct |
 | `macro_eia_nuclear` | ME (lulu) | date | capacity_mw, outage_mw, percent_outage |
+| `macro_fx` | ME (lulu) | date, currency | per_usd (units of currency per 1 USD; Fed H.10 daily, from 2015). Used to convert TSM (TWD) and other foreign filers. |
+| `bank_y9c` | ME (lulu) | rssd, date | name, ticker (JPM / BAC / GS, else empty), total_assets, loans, chargeoffs_ytd, recoveries_ytd (USD), cet1_std_pct, cet1_adv_pct. Every holding company with assets ≥ $100B is kept as the peer group. `as_of` = quarter end + 40 days (+45 for Q4). **Source zips are downloaded by hand** from the FFIEC NIC site into `data/raw/ffiec/` (the site blocks scripts); the job is skipped when none are there. |
+| `scores` | ME (lulu) | ticker, date, investor, model, mode, kb_version | stance, score (−100..+100), confidence, reasoning, key_points, risks, cited_chunk_ids, cited_data_fields, abstained, prompt_key. `mode`: `live` or `blind` (history). `kb_version`: `stub` = placeholder principles, otherwise the version of Jack's knowledge base. **Rankings and the frontend should filter on one `kb_version`.** |
 | `holdings_13f` | ME (lulu) | accession, cusip, put_call | filer, form, date (period), as_of (filed), issuer, shares, value_usd, ticker |
 
 `prices` and `news` are the PM group's proposal to confirm: if you need other columns, add them in `schema.py` by PR.

@@ -10,8 +10,10 @@ from src.ingest.sec import METRICS
 
 FLOW = {"revenue", "net_income", "operating_income", "gross_profit", "operating_cash_flow", "capex", "rnd",
         "eps_diluted", "dividends_paid", "buybacks", "interest_expense", "net_interest_income",
-        "noninterest_income", "credit_loss_provision"}
-INSTANT = {"equity", "total_assets", "total_liabilities", "long_term_debt", "cash", "shares_outstanding"}
+        "noninterest_income", "credit_loss_provision", "dna", "net_charge_offs", "premiums_earned",
+        "claims_incurred", "acquisition_costs", "general_admin"}
+INSTANT = {"equity", "total_assets", "total_liabilities", "long_term_debt", "cash", "shares_outstanding",
+           "debt_current", "short_term_borrowings", "goodwill", "intangibles", "preferred_equity", "loans"}
 PRIORITY = {m: {c: i for i, c in enumerate(cands)} for m, cands in METRICS.items()}
 
 
@@ -26,11 +28,12 @@ def load() -> pd.DataFrame:
 
 
 def _pick_concept(g: pd.DataFrame) -> pd.DataFrame:
-    """Most recent period wins; ties broken by METRICS priority. One concept + unit per metric."""
+    """One unit per metric (that of the most recent fact); per period the best-priority concept, and
+    within it the latest restatement known. Concepts are alternatives for the same quantity, so a
+    filer switching tags (e.g. NVDA capex, 2019) still gives a continuous series."""
     best = g.sort_values(["date", "prio"], ascending=[False, True]).iloc[0]
-    g = g[(g["concept"] == best["concept"]) & (g["unit"] == best["unit"])]
-    # restatements: keep the latest value known at the time
-    return g.sort_values("as_of").drop_duplicates(["period_start", "date"], keep="last")
+    g = g[g["unit"] == best["unit"]]
+    return g.sort_values(["prio", "as_of"], ascending=[True, False]).drop_duplicates(["period_start", "date"], keep="first")
 
 
 def _ttm(g: pd.DataFrame, end: pd.Timestamp):
@@ -107,5 +110,14 @@ def snapshot(f: pd.DataFrame, ticker: str, asof: pd.Timestamp) -> dict:
         "equity_to_assets": ratio(eq, vals.get("total_assets")),
         "capex_to_ocf": ratio(capex, ocf),
         "shareholder_returns_ttm": sum(v for v in (vals.get("dividends_paid"), vals.get("buybacks")) if v) or None,
+        # bank lens: FCF/capex/gross margin are not meaningful for banks; these are
+        "nii_share": ratio(vals.get("net_interest_income"), rev),
+        "provision_to_revenue": ratio(vals.get("credit_loss_provision"), rev),
     })
+    out["payout_ratio"] = ratio(out["shareholder_returns_ttm"], ni) if ni and ni > 0 else None
+    # raw inputs for the value_lens valuation history (market value, tangible book)
+    for m in ("goodwill", "intangibles", "preferred_equity", "classeq_shares", "shares_outstanding"):
+        out[m] = vals.get(m)
+    for m in ("classeq_shares", "shares_outstanding"):
+        out[f"{m}_date"] = meta[m][0] if m in meta else None
     return out

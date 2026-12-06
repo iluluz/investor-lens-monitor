@@ -60,6 +60,25 @@ TABLES = {
         "columns": ["date", "capacity_mw", "outage_mw", "percent_outage", "source", "as_of",
                     "ingested_at"],
     },
+    "macro_fx": {
+        "owner": "ME-lulu",
+        "key": ["date", "currency"],
+        "columns": ["date", "currency", "per_usd", "source", "as_of", "ingested_at"],
+    },
+    "bank_y9c": {
+        "owner": "ME-lulu",
+        "key": ["rssd", "date"],
+        "columns": ["rssd", "name", "ticker", "date", "total_assets", "loans", "chargeoffs_ytd", "recoveries_ytd",
+                    "cet1_std_pct", "cet1_adv_pct", "source", "as_of", "ingested_at"],
+    },
+    "scores": {
+        "owner": "ME-lulu",
+        # kb_version: "stub" (placeholder principles) or Jack's KB version; stub and RAG runs coexist
+        "key": ["ticker", "date", "investor", "model", "mode", "kb_version"],
+        "columns": ["ticker", "date", "investor", "stance", "score", "confidence", "reasoning", "key_points",
+                    "risks", "cited_chunk_ids", "cited_data_fields", "model", "mode", "kb_version", "abstained",
+                    "prompt_key", "source", "as_of", "ingested_at"],
+    },
     "holdings_13f": {
         "owner": "ME-lulu",
         "key": ["accession", "cusip", "put_call"],
