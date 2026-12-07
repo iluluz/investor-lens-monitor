@@ -43,7 +43,7 @@ def _cards_hash() -> str:
     import hashlib
     h = hashlib.sha1()
     for p in sorted(CARDS_DIR.glob("*.yaml")):
-        h.update(p.read_bytes())
+        h.update(p.read_bytes().replace(b"\r\n", b"\n"))  # same hash on Windows (CRLF checkout) and Linux/Mac
     return h.hexdigest()[:8]
 
 
