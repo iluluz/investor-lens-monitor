@@ -30,7 +30,7 @@ principle cards (knowledge_base/) ─┴─> card index (bge-m3) ──> retriev
 ```
 
 1. **Data.** Prices, news, SEC filings and XBRL fundamentals, Form 4 insider trades, bank regulatory data (FR Y-9C), Treasury yields, FX and 13F holdings. Every table records when each fact became public (`as_of`), so nothing is used before that date.
-2. **Knowledge base.** 262 principle cards drawn from the three investors' public writing (`knowledge_base/cards/`). Each card has the principle, a short quote, the source and the year. They are retrieved by meaning, using the bge-m3 embedding model.
+2. **Knowledge base.** 262 principle cards drawn from the three investors' public writing (`knowledge_base/cards/`), plus about 33,000 dated passages from their full texts (the raw-text database, kept outside git). Each card has the principle, a short quote, the source and the year. Both are retrieved by meaning, using the bge-m3 embedding model. Cards come first; raw passages are added only when no card is close enough (see "How scoring uses the knowledge base" below).
 3. **Scoring** (`src/agents/lens.py`, rules in `docs/value_lens.md`). There are six subscores, each from 1 to 5:
 
    | Subscore | Scored by |
@@ -131,16 +131,22 @@ Reproduce, with no model calls: `python -m src.eval.version_compare`, `python -m
 | `reports/` | Daily reports |
 | `docs/` | Design, rules, data contract, evaluation, handovers |
 
-## Why scoring uses the principle cards only
+## How scoring uses the knowledge base
 
-The knowledge base has two parts: 262 principle cards, and about 33,000 raw-text chunks from the investors' full texts. Scoring retrieves **cards only**; the chatbot can search both. The raw chunks are left out of scoring for four reasons:
+The knowledge base has two parts: 262 principle cards, and about 33,000 raw-text passages from the investors' full texts. Scoring follows Jack's retrieval route:
 
-1. **No look-ahead.** Cards carry a date, so a backtest only sees cards dated before the scoring date. The raw chunks do not carry reliable dates yet.
-2. **Checkable citations.** A card holds one principle, a short quote and its source. The audit can therefore check that every quote Claude uses appears word for word in a card it was given. Long raw passages could be quoted out of context, and that check would no longer work.
-3. **Fewer moving parts.** A "fall back to raw text when no card is close enough" step needs a calibrated similarity cut-off. It would also add noise and prompt length. And the knowledge-base version (`KB_VERSION`) fingerprints the cards only.
-4. **Copyright.** The full texts and the raw-text database never go into git, so the GitHub Actions workflow cannot use them. It rebuilds the card index from `knowledge_base/cards/` on every run.
+1. For each of the four Claude-scored subscores, retrieve the closest card for each lens.
+2. If a lens's closest card is further than **0.52** (cosine distance, set by Jack from test queries), add that investor's closest raw passage as well.
 
-This is a design choice, not a measured result: we have not compared cards-only scoring with cards plus raw text. Adding raw text to scoring is future work. It would need dated chunks, a calibrated cut-off, a version that covers the raw index, and a new backtest.
+Three safeguards keep this honest:
+
+- **No look-ahead.** Every raw passage carries a publication date (year-only dates count as 31 December). Retrieval keeps only cards and passages dated on or before the scoring date, so a backtest never sees later writing.
+- **Checkable citations.** Each raw passage is shown to Claude with an id (`rw-` plus a hash of its chunk id) and its source and date. The audit checks that every id Claude cites was in its input, and that quotes appear word for word.
+- **Versioned.** The stored `kb_version` covers both parts: the card files' hash plus a fingerprint of the raw-chunk ids (e.g. `kb-2026-12-06-f932a330+raw32761-…`). A change to either gives a new version.
+
+**In practice the fallback rarely fires.** In all 6 scored dates (24 companies × 4 subscores × 3 lenses each), the closest card was always within 0.52 (0.36 to 0.45 on 2026-12-04), so no raw passage was added. The raw text is a safety net for questions the cards do not cover.
+
+The full texts and the raw-text database never go into git. Locally, scoring needs the raw-text database at the path in `KB_CHROMA_DIR`, and checks it against the fingerprint in `src/agents/lens.py`; if it is missing or different, scoring stops. GitHub Actions never has it, so `daily-score` sets `KB_RAW_OPTIONAL=1`. It scores as long as every card is within 0.52 (the prompt is then exactly what the full route would send). If any slot would need a raw passage, the run stops with an error instead of quietly using cards only; that day is then scored on a machine with the database (`python -m src.run_daily`).
 
 ## Rules
 

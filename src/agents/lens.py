@@ -13,6 +13,7 @@ Output rows go to data/derived/value_lens/scores.parquet (local until the scores
 new format is agreed). Calls are cached in llm_cache like score.py, keyed on the full prompt.
 """
 import hashlib
+from functools import lru_cache
 import json
 import re
 import sys
@@ -222,25 +223,90 @@ def code_block(c: dict) -> str:
     return "\n".join(lines)
 
 
+RAW_K = 1  # raw-text passages added per lens when its best card is not close enough
+# Fingerprint of Jack's raw-text DB: chunk count + a hash of the chunk ids (no text). Part of the stored
+# kb_version. Update it when the raw DB is rebuilt (a mismatch with the local DB stops scoring).
+RAW_FINGERPRINT = "raw32761-fdd509"
+
+
+@lru_cache(maxsize=1)
+def raw_db() -> bool:
+    """True when the raw-text DB is here and matches RAW_FINGERPRINT. Without it, scoring stops, except
+    where KB_RAW_OPTIONAL=1 (GitHub Actions, which never gets the copyrighted DB): there scoring goes on
+    while every card is within the threshold, i.e. while the full route would add no raw passage and
+    the prompt is exactly the same; cards_for stops as soon as one slot would need a raw passage."""
+    import os
+    import retrieve as R  # kb_pipeline, on sys.path via src.kb
+    import config as C
+    if R.raw_available():
+        ids = R._col(C.RAW_COLLECTION).get(include=[])["ids"]
+        fp = f"raw{len(ids)}-" + hashlib.sha1("\n".join(sorted(ids)).encode()).hexdigest()[:6]
+        if fp != RAW_FINGERPRINT:
+            raise RuntimeError(f"raw-text DB at {C.CHROMA_DIR} is {fp}, expected {RAW_FINGERPRINT}: "
+                               "update RAW_FINGERPRINT in src/agents/lens.py if the DB was rebuilt on purpose")
+        return True
+    if os.environ.get("KB_RAW_OPTIONAL") == "1":
+        return False
+    raise RuntimeError(f"raw-text vector DB not found at {C.CHROMA_DIR} (set KB_CHROMA_DIR)")
+
+
+def kb_version() -> str:
+    raw_db()
+    return f"{KB_VERSION}+{RAW_FINGERPRINT}"
+
+
+def raw_for(query: str, lens: str, date: str) -> list[dict]:
+    """Jack's route: when no card is close enough (distance > config.CARD_DISTANCE_THRESHOLD, 0.52),
+    add the investor's own primary-source passages, published on or before the scoring date."""
+    import retrieve as R
+    out = []
+    for r in R.search_raw(query, person=R.LENS_PERSON[lens], k=RAW_K, before_date=date):
+        m = r["meta"]
+        out.append({"card_id": "rw-" + hashlib.sha1(r["id"].encode()).hexdigest()[:8], "kind": "raw", "lens": lens,
+                    "person": m.get("person"), "chunk_id": r["id"], "title": m.get("title"), "date": m.get("date_iso"),
+                    "url": m.get("url") or None, "text": r["text"].strip(), "distance": r["distance"]})
+    return out
+
+
 def cards_for(row: dict, date: str) -> dict:
-    """Per qualitative subscore: one card per lens (Jack: per_person=1), point-in-time on date.
+    """Per qualitative subscore: one card per lens (Jack: per_person=1), point-in-time on date, and,
+    when that lens's best card is further than the threshold, its investor's raw-text passage.
     Query = the company's data-driven traits + what the subscore asks. Jack's cards name the person
-    in Chinese and a lens may be backfilled (e.g. Graham for Buffett), so each card is tagged by lens."""
+    in Chinese and a lens may be backfilled (e.g. Graham for Buffett), so each item is tagged by lens."""
+    import config as C
     base = query_for(row)
     out = {}
     for sub in QUAL:
-        got = search_kb(f"{base}; {SUB_FOCUS[sub]}", applies_to=sub, per_person=1, before_date=date)
+        q = f"{base}; {SUB_FOCUS[sub]}"
+        got = search_kb(q, applies_to=sub, per_person=1, before_date=date)
         for c, lens in zip(got, INVESTORS):  # per_person returns buffett, munger, duan in that order
             c["lens"] = lens
+        have = {c["lens"]: c.get("distance", 1.0) for c in got}
+        for lens in INVESTORS:
+            if have.get(lens, 1.0) > C.CARD_DISTANCE_THRESHOLD:
+                if not raw_db():
+                    raise RuntimeError(f"{row.get('ticker', '?')} {sub} ({lens} lens): no card within "
+                                       f"{C.CARD_DISTANCE_THRESHOLD}, and the raw-text DB is not available here")
+                got += raw_for(q, lens, date)
         out[sub] = got
     return out
 
 
 def cards_block(cards: dict) -> str:
-    lines = ["Principle cards from the knowledge base (cite by card_id; a quote may be used only word for word as given, with its source):"]
+    has_raw = any(c.get("kind") == "raw" for cs in cards.values() for c in cs)
+    # Without raw passages the header is unchanged, so earlier prompts (and their cached results) stay identical.
+    lines = ["Principle cards from the knowledge base (cite by card_id; a quote may be used only word for word as given, with its source):"
+             if not has_raw else
+             "Principle cards from the knowledge base, plus source passages (the investor's own words, with "
+             "their date) where no card was close enough. Cite either by its id in brackets, as you would a "
+             "card_id; prefer a card when both fit; a quote may be used only word for word as given, with its source:"]
     for sub, cs in cards.items():
         lines.append(f"For {sub}:")
         for c in cs:
+            if c.get("kind") == "raw":
+                lines.append(f"- [{c['card_id']}] ({c['lens']} lens) passage from {c['person']}, "
+                             f"\"{c['title']}\" ({c['date']}): {c['text']}")
+                continue
             lines.append(f"- [{c['card_id']}] ({c['lens']} lens) {c['person']}: {c['principle']}. {c['explanation']}"
                          + (f" Quote: \"{c['quote']}\"" if c.get("quote") else "")
                          + (f" Source: {c['source']}." if c.get("source") else ""))
@@ -269,7 +335,7 @@ def prepare(ticker: str, date: str, ctx: dict, features=None, seg=None) -> dict:
                         mg, code_block(c), cards_block(cards), RE.render_events(ticker, date, ctx["news"], ctx["fl"]),
                         "Produce the JSON."])
     key = hashlib.sha256(f"{model}\n{SYSTEM}\n{user}".encode()).hexdigest()[:24]
-    base = {"ticker": ticker, "date": date, "model": model, "kb_version": KB_VERSION, "prompt_key": key}
+    base = {"ticker": ticker, "date": date, "model": model, "kb_version": kb_version(), "prompt_key": key}
     return {"base": base, "user": user, "code": c, "cards": cards, "cpath": CACHE / f"lens_{key}.json"}
 
 

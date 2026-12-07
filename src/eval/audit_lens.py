@@ -38,7 +38,7 @@ def _norm(tok: str) -> str:
 
 def unknown_numbers(texts: list[tuple[str, str]], user: str) -> list[str]:
     """Numbers in the output that are not in the prompt, allowing sign changes, the model's rounding,
-    small integers (scores, counts) and years. Shared with the case against (src/agents/bear_case.py)."""
+    small integers (scores, counts) and years."""
     prompt_nums = {_norm(m.group(0)) for m in NUM.finditer(user)}
     prompt_vals = []  # absolute values: "fell 3.3%" restates "-3.3%"
     for t in prompt_nums:

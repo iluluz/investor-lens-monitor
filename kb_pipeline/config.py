@@ -77,7 +77,7 @@ EXTRACT_WINDOW = 6000         # 每次交给模型的原文长度(字符)
 MAX_CARDS_PER_WINDOW = 3
 
 # ---------------- 检索 ----------------
-CARD_DISTANCE_THRESHOLD = 0.5  # 最相关卡片的距离超过这个值,就转去查原文。需用实际查询校准,见 README
+CARD_DISTANCE_THRESHOLD = 0.52  # 最相关卡片的距离超过这个值,就转去查原文。0.52 是用实际查询测试后定的
 DEDUP_DISTANCE = 0.12          # 同一人物的两张卡片距离小于这个值,视为重复
 
 
