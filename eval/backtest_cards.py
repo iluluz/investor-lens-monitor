@@ -754,6 +754,8 @@ def run(args):
 def lens_scores(sub, incentive):
     """value_lens 第 4 节;不给得分的否决记 0。"""
     out, vetoes = {}, {}
+    # 缺失的子项(None 或 NaN,例如估值不出分)不参与计算,其余权重重新归一化
+    sub = {k: (None if v is None or (isinstance(v, float) and math.isnan(v)) else v) for k, v in sub.items()}
     for lens in LENSES:
         v = []
         w = {k: x for k, x in WEIGHTS[lens].items() if sub.get(k) is not None}
