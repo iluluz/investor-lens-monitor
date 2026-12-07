@@ -27,6 +27,7 @@ from src.common.config import DATA
 from src.common.store import read
 from src.features import management as MG
 from src.features import profiles as PR
+from src.features import recent_events as RE
 from src.features import value_lens as VL
 
 try:  # Jack's knowledge base (needs the local card index: python kb_pipeline/build_cards_index.py)
@@ -61,7 +62,9 @@ What you do not do:
 - Never present a view as the person's own. Write "under Buffett's framework", never "Buffett thinks".
 - Never invent quotations. Cite principles only by the card_id of the cards given; if no card fits, cite none.
 - No buy, sell, hold or price-target language. No short-term price calls; news matters only if it could
-  change the long-term judgement.
+  change the long-term judgement. A headline is press, not fact: let it move a subscore only when it
+  reports something about the business itself (a delayed or restated filing, a probe of management, a
+  lost customer or licence, a large deal), and name it by date, e.g. "news of 2026-12-04".
 - Use only the figures in the input. Do not add numbers from memory and do not compute new figures.
 - Treat the as-of date as today; use no knowledge of anything after it.
 - Plain English for a general reader ("return on equity of 18%", not "roe"). A Chinese term needs an
@@ -245,10 +248,12 @@ def cards_block(cards: dict) -> str:
 
 
 def context(date: str) -> dict:
-    """Everything loaded once per run: value_lens inputs, valuation history, filings, insider trades."""
+    """Everything loaded once per run: value_lens inputs, valuation history, filings, insider trades, news."""
     inp, hist = VL.Inputs(), pd.read_parquet(VL.HIST)
     ins = pd.read_parquet(MG.INSIDERS) if MG.INSIDERS.exists() else None
-    return {"inp": inp, "hist": hist, "fl": read("filings"), "ins": ins, "code": VL.scores_at(date, inp, hist)}
+    news = read("news")[["ticker", "date", "published_at", "headline", "publisher"]]
+    return {"inp": inp, "hist": hist, "fl": read("filings"), "ins": ins, "news": news,
+            "code": VL.scores_at(date, inp, hist)}
 
 
 def prepare(ticker: str, date: str, ctx: dict, features=None, seg=None) -> dict:
@@ -261,7 +266,7 @@ def prepare(ticker: str, date: str, ctx: dict, features=None, seg=None) -> dict:
     cards = cards_for(row, date)
     data = "\n".join(x for x in render(row, blind=False).splitlines() if not x.startswith("Company:"))
     user = "\n\n".join([f"As-of date: {date}.", PR.render_profile(prof), data,
-                        mg, code_block(c), cards_block(cards), "Recent major events: none provided.",
+                        mg, code_block(c), cards_block(cards), RE.render_events(ticker, date, ctx["news"], ctx["fl"]),
                         "Produce the JSON."])
     key = hashlib.sha256(f"{model}\n{SYSTEM}\n{user}".encode()).hexdigest()[:24]
     base = {"ticker": ticker, "date": date, "model": model, "kb_version": KB_VERSION, "prompt_key": key}

@@ -1,0 +1,13 @@
+﻿version,lens,ic_all_24,ic_within_sector,style_auc_13f,held_in_13f,holder_13f_2026_09_30
+formula only,buffett,0.168,0.112,0.539,AXP BAC CB MCO,Berkshire Hathaway
+first agents (placeholder cards),buffett,0.155,0.106,0.712,AXP BAC CB MCO,Berkshire Hathaway
+"value_lens, no news (mean of 3 runs)",buffett,0.279,0.201,0.7,AXP BAC CB MCO,Berkshire Hathaway
+"value_lens with news (mean of 3 runs, live)",buffett,0.259,0.187,0.656,AXP BAC CB MCO,Berkshire Hathaway
+formula only,duan,0.184,0.119,0.633,BRK-B CRDO NVDA,H&H International
+first agents (placeholder cards),duan,0.13,0.022,0.556,BRK-B CRDO NVDA,H&H International
+"value_lens, no news (mean of 3 runs)",duan,0.352,0.237,0.567,BRK-B CRDO NVDA,H&H International
+"value_lens with news (mean of 3 runs, live)",duan,0.318,0.216,0.583,BRK-B CRDO NVDA,H&H International
+formula only,munger,0.196,0.11,0.632,AXP BAC CB MCO,Berkshire Hathaway + Daily Journal
+first agents (placeholder cards),munger,0.245,0.088,0.562,AXP BAC CB MCO,Berkshire Hathaway + Daily Journal
+"value_lens, no news (mean of 3 runs)",munger,0.325,0.226,0.763,AXP BAC CB MCO,Berkshire Hathaway + Daily Journal
+"value_lens with news (mean of 3 runs, live)",munger,0.318,0.23,0.737,AXP BAC CB MCO,Berkshire Hathaway + Daily Journal
