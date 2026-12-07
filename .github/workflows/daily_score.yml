@@ -25,6 +25,9 @@ jobs:
     env:
       ANTHROPIC_MODEL: claude-haiku-5-5
       KB_CHROMA_DIR: /tmp/chroma_db          # the principle-card index, built below from the card files in git
+      # The raw-text DB is never in git. Score without it only while no card is further than 0.52 (the
+      # prompt is then identical to the full route); the run stops if any slot would need a raw passage.
+      KB_RAW_OPTIONAL: "1"
       HF_HOME: /home/runner/.cache/huggingface
       EDGAR_RATE_LIMIT_PER_SEC: "5"
     steps:
