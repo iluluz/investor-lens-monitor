@@ -68,3 +68,22 @@ def refresh_button() -> None:
 def footer() -> None:
     st.divider()
     st.caption(T.DISCLAIMER)
+
+
+def tier_alerts(t: dict, date: str) -> None:
+    """Tier changes for `date` (prev_tier → tier), for the Home page. Call: tier_alerts(t, date)."""
+    if not T.has_tiers(t):
+        return
+    prev = T.prev_scored_date(t, date)
+    st.subheader("Tier changes" + (f" since {prev}" if prev else ""))
+    if prev is None:
+        st.caption("First scored date: no earlier tiers to compare with yet.")
+        return
+    ch = T.tier_changes(t, date)
+    if ch.empty:
+        st.caption("No tier changes: every stock stayed in the same tier for every lens.")
+        return
+    icon = {"fit": "🟢", "watch": "🟠", "no": "⚪"}
+    for _, r in ch.iterrows():
+        st.markdown(f"{icon.get(r['tier'], '•')} " + T.md_escape(T.tier_change_text(r)))
+    st.caption(f"A stock changes tier only when its score passes the line by {T.TIER_BUFFER}.")

@@ -596,3 +596,124 @@ def keyword_cards(cards: dict, investor: str, query: str, k: int = 5, before_dat
     return [{"id": cid, "investor": investor, "source_id": c.get("source", ""), "date": c.get("date", ""),
              "type": "card", "url": c.get("url", ""), "text": (c.get("quote") or "") + " | " + c.get("principle", "")}
             for _, cid, c in hits[:k]]
+
+
+# ---------------------------------------------------------------------------
+# tiers (docs/scores_format_handover.md, docs/tier_display_proposal.md)
+# Each lens puts a stock in one tier: fit / watch / no. A stock changes tier only when its
+# score passes the line by TIER_BUFFER (src/agents/tiers.py), so tier changes are real alerts.
+# ---------------------------------------------------------------------------
+TIERS = ["fit", "watch", "no"]
+TIER_LABEL = {"fit": "fits the framework", "watch": "worth watching", "no": "does not fit"}
+TIER_FIT, TIER_WATCH, TIER_BUFFER = 3.75, 3.0, 0.25  # same values as src/agents/tiers.py
+
+
+def has_tiers(t: dict) -> bool:
+    """True when the scores table carries the tier columns (value_lens format)."""
+    sc = t.get("scores")
+    return sc is not None and "tier" in sc.columns and bool(sc["tier"].notna().any())
+
+
+def _as_bool(v) -> bool:
+    if _na(v):
+        return False
+    if isinstance(v, str):
+        return v.strip().lower() in ("true", "1", "yes")
+    return bool(v)
+
+
+def veto_list(v) -> list[str]:
+    """vetoes arrive as a JSON list of strings or of small dicts; return readable strings."""
+    if _na(v):
+        return []
+    items = v
+    if isinstance(v, str):
+        try:
+            items = json.loads(v)
+        except ValueError:
+            return [v] if v.strip() not in ("", "[]") else []
+    if isinstance(items, dict):
+        items = [items]
+    out = []
+    for x in items if isinstance(items, (list, tuple)) else list(items):
+        if isinstance(x, dict):
+            key = next((k for k in ("label", "rule", "name", "reason", "text", "veto") if x.get(k)), None)
+            out.append(str(x[key]) if key else ", ".join(str(y) for y in x.values()))
+        elif not _na(x) and str(x).strip():
+            out.append(str(x))
+    return out
+
+
+def scored_dates(t: dict) -> list[str]:
+    sc = t.get("scores")
+    return [] if sc is None or sc.empty else sorted(sc["date"].unique().tolist())
+
+
+def prev_scored_date(t: dict, date: str) -> str | None:
+    earlier = [d for d in scored_dates(t) if d < date]
+    return earlier[-1] if earlier else None
+
+
+def tier_board(t: dict, date: str) -> pd.DataFrame:
+    """One row per (ticker, investor) scored on `date`: tier, score, prev_tier, tier_changed, vetoes,
+    prev_score (the lens score on the previous scored date) and sector. Sorted lens, tier, ticker A-Z."""
+    cols = ["ticker", "investor", "tier", "score", "prev_tier", "tier_changed", "vetoes", "prev_score", "sector"]
+    if not has_tiers(t):
+        return pd.DataFrame(columns=cols)
+    sc = t["scores"]
+    d = sc[sc["date"] == date].copy()
+    for c in ("prev_tier", "tier_changed", "vetoes", "valuation"):
+        if c not in d.columns:
+            d[c] = None
+    d["score"] = pd.to_numeric(d["score"], errors="coerce")
+    d["tier_changed"] = d["tier_changed"].map(_as_bool)
+    d["vetoes"] = d["vetoes"].map(veto_list)
+    prev = prev_scored_date(t, date)
+    if prev is not None:
+        p = sc[sc["date"] == prev][["ticker", "investor", "score"]].rename(columns={"score": "prev_score"})
+        p["prev_score"] = pd.to_numeric(p["prev_score"], errors="coerce")
+        d = d.merge(p, on=["ticker", "investor"], how="left")
+    else:
+        d["prev_score"] = float("nan")
+    d = d.merge(t["universe"][["ticker", "sector"]], on="ticker", how="left")
+    d["sector"] = d["sector"].fillna(OTHER_SECTOR)
+    d["_i"] = d["investor"].map({k: n for n, k in enumerate(INVESTORS)})
+    d["_t"] = d["tier"].map({k: n for n, k in enumerate(TIERS)})
+    d = d.sort_values(["_i", "_t", "ticker"]).drop(columns=["_i", "_t"]).reset_index(drop=True)
+    return d[cols + [c for c in d.columns if c not in cols]]
+
+
+def tier_changes(t: dict, date: str) -> pd.DataFrame:
+    """Rows of tier_board where tier_changed is true (the daily alerts)."""
+    b = tier_board(t, date)
+    return b[b["tier_changed"]].reset_index(drop=True) if len(b) else b
+
+
+def tier_change_text(r) -> str:
+    """'MU, Munger lens: watch → fit (3.9 → 4.1)'; a veto is named after the scores."""
+    prev = r.get("prev_tier") if not _na(r.get("prev_tier")) else "new"
+    s = f"{r['ticker']}, {LENS_SHORT.get(r['investor'], r['investor'])}: {prev} → {r['tier']}"
+    s += f" ({fmt_score(r.get('prev_score'), 'lens5')} → {fmt_score(r.get('score'), 'lens5')})"
+    v = r.get("vetoes") or []
+    if not v:
+        return s
+    kind = "veto" if _na(r.get("score")) else "flag"  # a veto removes the score; a flag keeps it
+    return s + f"; {kind}: {'; '.join(v)}"
+
+
+def tier_from_score(score, investor: str, valuation=None) -> str:
+    """Tier the score alone would give (no buffer); mirrors src/agents/tiers.raw_tier."""
+    if _na(score):
+        return "no"
+    no_margin = investor == "buffett" and not _na(valuation) and float(valuation) <= 2
+    if float(score) >= TIER_FIT and not no_margin:
+        return "fit"
+    return "watch" if float(score) >= TIER_WATCH else "no"
+
+
+def held_by_buffer(r) -> bool:
+    """True when the score alone points to another tier but the 0.25 buffer kept last period's tier
+    (e.g. a 3.9 that stays in watch). Use it for the note 'held in tier by the 0.25 buffer'."""
+    if _na(r.get("tier")) or _na(r.get("score")):
+        return False
+    return tier_from_score(r.get("score"), r.get("investor"), r.get("valuation")) != r.get("tier")

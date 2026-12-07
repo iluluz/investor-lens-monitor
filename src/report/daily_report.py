@@ -173,7 +173,7 @@ def sec_disagreement(t, date, day) -> str:
              "The three names with the widest spread between lens scores: each lens's reason, "
              "the principle cards it cited and the data fields it used.", ""]
     for _, r in top.iterrows():
-        lines.append(f"**{r['ticker']}** ({r['sector']}, overall #{int(r['rank_overall'])}, spread {r['disagreement']:.2f})")
+        lines.append(f"**{r['ticker']}** ({r['sector']}, spread {r['disagreement']:.2f})")
         lines.append("")
         for inv in INV:
             row = s[(s["ticker"] == r["ticker"]) & (s["investor"] == inv)]
@@ -186,6 +186,83 @@ def sec_disagreement(t, date, day) -> str:
                          f"{reason}{_evidence(row, cards)}")
         lines.append("")
     return "\n".join(lines).rstrip()
+
+
+# ---------------------------------------------------------------------------
+# tier sections (used when the scores table carries tiers)
+# ---------------------------------------------------------------------------
+def sec_tier_changes(t, date) -> str:
+    prev = T.prev_scored_date(t, date)
+    if prev is None:
+        return "## Tier changes\n\nFirst scored date: no earlier tiers to compare with yet."
+    ch = T.tier_changes(t, date)
+    lines = [f"## Tier changes since {prev}", ""]
+    if ch.empty:
+        return "\n".join(lines + ["No tier changes. Every stock stayed in the same tier for every lens."])
+    lines.append(f"{len(ch)} change{'s' if len(ch) != 1 else ''}. A stock changes tier only when its score passes "
+                 f"the line by {T.TIER_BUFFER}, so each one is a real change, not run-to-run noise.")
+    lines.append("")
+    for _, r in ch.iterrows():
+        lines.append(f"- **{r['ticker']}**" + T.md_escape(T.tier_change_text(r))[len(str(r["ticker"])):])
+    return "\n".join(lines)
+
+
+def _tier_cell(g) -> str:
+    items = []
+    for _, r in g.sort_values("ticker").iterrows():
+        tag = (" (veto)" if _isna(r["score"]) else " †") if r["vetoes"] else ""
+        sc = "" if _isna(r["score"]) else f" {float(r['score']):.1f}"
+        items.append(f"{r['ticker']}{sc}{tag}")
+    return ", ".join(items) or "–"
+
+
+def sec_tier_board(t, date) -> str:
+    b = T.tier_board(t, date)
+    if b.empty:
+        return ""
+    rows = []
+    for inv in INV:
+        g = b[b["investor"] == inv]
+        rows.append({"lens": T.LENS_SHORT[inv], **{k: _tier_cell(g[g["tier"] == k]) for k in T.TIERS},
+                     **{f"n_{k}": int((g["tier"] == k).sum()) for k in T.TIERS}})
+    df = pd.DataFrame(rows)
+    return "\n".join([
+        "## Tiers by lens",
+        "",
+        f"Lens scores 1.0 to 5.0, AI simulations. Fits: score ≥ {T.TIER_FIT} and no veto (Buffett lens also needs "
+        f"valuation > 2); worth watching: ≥ {T.TIER_WATCH}; does not fit: lower, or a veto. Tickers A to Z.",
+        "",
+        md_table(df[["lens", *T.TIERS]], ["Lens"] + [T.TIER_LABEL[k].capitalize() for k in T.TIERS]),
+        "",
+        "Counts per tier (Buffett / Munger / Duan): " + " · ".join(
+            f"{T.TIER_LABEL[k]} {'/'.join(str(n) for n in df[f'n_{k}'])}" for k in T.TIERS),
+        "",
+        "(veto) = a rule removed the score · † = a rule flagged the stock but its score still counts "
+        "(e.g. Buffett lens: no margin of safety at today's price).",
+    ])
+
+
+def sec_sectors_tiers(t, date, day) -> str:
+    b = T.tier_board(t, date)
+    if b.empty:
+        return ""
+    cell = {(r["ticker"], r["investor"]): ("veto" if _isna(r["score"]) else T.fmt_score(r["score"], "lens5")
+                                           + (" †" if r["vetoes"] else "")) + f" · {r['tier']}"
+            for _, r in b.iterrows()}
+    rets = day.set_index("ticker")[["ret_1d", "ret_1m"]] if {"ret_1d", "ret_1m"} <= set(day.columns) else None
+    out = ["## By sector", "", "Each cell: lens score · tier (veto = a rule removed the score; † = flagged, score still counts).", ""]
+    for sector, g in b.groupby("sector", sort=True):
+        tks = sorted(g["ticker"].unique())
+        df = pd.DataFrame({"ticker": tks, **{i: [cell.get((tk, i), "–") for tk in tks] for i in INV}})
+        heads = ["Ticker", *[T.LENS_SHORT[i] for i in INV]]
+        fmt = {}
+        if rets is not None:
+            df["ret_1d"] = [rets["ret_1d"].get(tk) for tk in tks]
+            df["ret_1m"] = [rets["ret_1m"].get(tk) for tk in tks]
+            heads += ["1d", "1m"]
+            fmt = {"ret_1d": f_pct, "ret_1m": f_pct}
+        out += [f"### {sector}", "", md_table(df, heads, fmt), ""]
+    return "\n".join(out).rstrip()
 
 
 def _tenor_years(x) -> float | None:
@@ -297,16 +374,29 @@ def render_report(t: dict, date: str | None = None) -> tuple[str, str]:
     date = T.pick_date(t, date)
     day = T.day_view(t, date)
     prev = T.prev_date(t, date)
-    parts = [
-        sec_header(t, date, day),
-        sec_top_bottom(t, day),
-        sec_movers(day, prev),
-        sec_disagreement(t, date, day),
-        sec_sectors(t, day),
-        sec_context(t, date, day),
-        sec_news_filings(t, date, day),
-        sec_footer(t),
-    ]
+    if T.has_tiers(t):  # value_lens scores: tiers instead of the 1-to-24 ranking
+        parts = [
+            sec_header(t, date, day),
+            sec_tier_changes(t, date),
+            sec_tier_board(t, date),
+            sec_disagreement(t, date, day),
+            sec_sectors_tiers(t, date, day),
+            sec_context(t, date, day),
+            sec_news_filings(t, date, day),
+            sec_footer(t),
+        ]
+    else:  # older scores without tiers
+        parts = [
+            sec_header(t, date, day),
+            sec_top_bottom(t, day),
+            sec_movers(day, prev),
+            sec_disagreement(t, date, day),
+            sec_sectors(t, day),
+            sec_context(t, date, day),
+            sec_news_filings(t, date, day),
+            sec_footer(t),
+        ]
+    parts = [p for p in parts if p]
     return date, "\n\n".join(parts) + "\n"
 
 
