@@ -12,10 +12,19 @@ data/filings/
 data/corpus/
 data/kb/
 data/vectordb/
-data/raw/
+data/raw/*
+# split events (8 rows, public facts) are needed by the daily-score workflow
+!data/raw/splits_tmp.parquet
 *.pdf
-# derived features are rebuilt from data; commit once PM prices are the source
-data/derived/
+# derived data is rebuilt from data; the few tables the daily-score workflow needs are committed:
+# valuation history (10y monthly multiples), insider trades (Form 4), revenue mix, value_lens results
+data/derived/*
+!data/derived/valuation_history.parquet
+!data/derived/insider_trades.parquet
+!data/derived/segments.parquet
+!data/derived/value_lens/
+data/derived/value_lens/*
+!data/derived/value_lens/scores.parquet
 # 知识库(Jack)
 knowledge_base/md/
 knowledge_base/chroma_db/
@@ -24,6 +33,8 @@ knowledge_base/cards/dedup_report.csv
 chroma_db/
 test/
 .DS_Store
+# downloaded archives (vector DB from Drive)
+*.zip
 # product layer (Christella): mock scores, reports built from mock scores, local Streamlit secrets
 data/mock/
 reports/mock/
