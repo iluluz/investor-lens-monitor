@@ -125,14 +125,18 @@ def main(argv: list[str]) -> int:
     ap.add_argument("--date")
     ap.add_argument("--skip-ingest", action="store_true")
     ap.add_argument("--no-score", action="store_true")
+    ap.add_argument("--ci", action="store_true")
     a = ap.parse_args(argv)
-    if not a.skip_ingest:
-        ingest()
     d = a.date or step("latest price date", latest_price_date)
     if not d:
         print("no price date: stop")
         return 1
     print(f"\nscoring date: {d}")
+    if a.ci and already_scored(d):
+        print(f"{d} is already scored ({len(universe())} companies, 3 runs): nothing to do")
+        return 0
+    if not a.skip_ingest:
+        ingest(scoring_only=a.ci)
     if step("features", lambda: features(d)) is None:
         print("features failed: stop before scoring")
         return 1
