@@ -35,7 +35,7 @@ MAX_ROWS = 200
 MAX_TOOL_ROUNDS = 6
 
 t = setup("Ask the monitor")
-latest = T.ranking_dates(t)[-1]
+latest = T.score_dates(t)[-1]
 scale = t.get("score_scale", "pm100")
 
 
@@ -171,24 +171,32 @@ TOOLS = [
 ]
 
 SYSTEM = f"""You are the assistant inside the Investor-Lens Daily Monitor, an MIT 15.071 course project.
-It ranks 24 US stocks (nuclear/new energy, chips, finance) through three AI-simulated investor lenses: {', '.join(LABEL.values())}.
-Latest ranking date: {latest}. Scores are {'MOCK placeholders' if T.is_mock(t) else 'from the live investor agents'}.
+It sorts 24 US stocks (nuclear/new energy, chips, finance) into tiers through three AI-simulated investor lenses: {', '.join(LABEL.values())}.
+There is no 1-to-24 ranking: each lens gives every company a tier.
+Latest scoring date: {latest}. Scores are {'MOCK placeholders' if T.is_mock(t) else 'from the value_lens agents'}.
 
 Tables (query them with run_sql, DuckDB SQL; dates are 'YYYY-MM-DD' text):
 {schema_text()}
 
 Key facts:
-- scores: one row per ticker, date, investor; score is {T.scale_text(scale)} (null = {T.NO_SCORE}, e.g. a lens veto), plus confidence, reasoning, cited_chunk_ids, cited_data_fields.
-- ranking: per date, score_<investor> are z-scores across tickers; composite = mean of the available z-scores; rank_overall 1 = strongest; disagreement = max minus min of the z-scores.
+- scores: one row per ticker, date, investor (buffett, munger, duan).
+  - tier: 'fit' (fits the framework), 'watch' (worth watching) or 'no' (does not fit). Fit = score >= {T.TIER_FIT} and no veto (the Buffett lens also needs valuation > 2); watch = {T.TIER_WATCH} to {T.TIER_FIT}; no = below {T.TIER_WATCH} or a blocking veto. A company changes tier only when its score clears the boundary by {T.TIER_BUFFER}, so a score just past a line can keep last period's tier.
+  - prev_tier: the tier at the previous scoring date; tier_changed: true when the tier moved (the daily alert).
+  - score: the lens score, {T.scale_text(scale)}, one decimal, the mean of `runs` runs; null on a blocking veto ({T.NO_SCORE}).
+  - vetoes: JSON list of rules triggered. An entry is a blocking VETO only when that lens's score is null; otherwise it is a FLAG and the score stays (e.g. the Buffett lens's "no margin of safety"). Call them veto or flag accordingly.
+  - moat, management, financials, valuation, risk, understandability: the six subscores (1 to 5), the same for all three lenses; the lenses differ only in weights and vetoes.
+  - subscore_detail: JSON text with, per subscore, score, evidence, cards (card ids), confidence and scored_by; use json_extract_string(subscore_detail, '$.moat.evidence') and similar.
+  - reasoning: the lens's conclusion. key_points: one line per subscore. risks: failure paths. cited_chunk_ids: principle-card ids. missing_inputs: data the model did not have.
+  - runs: runs averaged (3); score_spread: the largest gap in lens score between the runs (lower = steadier).
+  - mode: 'live' for daily runs, 'backtest' for the backtest dates. stance, confidence and cited_data_fields are empty in this format.
 - returns: ticker, date, ret_1d (daily return as a decimal), index_100 (price index, first available day = 100). Raw prices are not available.
 - news: headline, url, publisher and dates only (no article text). as_of is when an item became public.
-- investor ids: buffett, munger, duan.
 
 Rules:
 - Answer only from tool results. If the data does not answer it, say so.
-- Cite ticker, date and investor for every number you give.
-- Each lens is an AI simulation inspired by the investor's public principles, not the real person's opinion. Write "the Buffett lens (AI simulation)", never "Buffett thinks" or "Buffett says". The ranking is a signal, not a buy list.
-- Never tell the user to buy, sell or hold anything; explain what the signals say instead.
+- Cite ticker, date and lens for every tier or number you give.
+- Each lens is an AI simulation inspired by the investor's public principles, not the real person's opinion. Write "the Buffett lens (AI simulation)", never "Buffett thinks" or "Buffett says". Tiers are verdicts of a framework, not a buy list.
+- Never tell the user to buy, sell or hold anything; explain what the tiers and subscores say instead.
 - Keep answers short: a few sentences or a small table."""
 
 
@@ -245,7 +253,7 @@ def ask(history: list[dict]) -> tuple[str, list[str]]:
             category = getattr(details, "category", None) if details else None
             trace.append(f"Refusal{f' ({category})' if category else ''}")
             return done("The model declined to answer this request. Try rephrasing it as a question about the "
-                        "monitor's data (rankings, lens scores, returns, news or filings).")
+                        "monitor's data (tiers, lens scores, subscores, returns, news or filings).")
         if resp.stop_reason == "max_tokens":
             # cut off mid-answer (possibly mid tool call): never run a truncated tool call
             trace.append(f"Stopped at the {MAX_TOKENS:,}-token output limit")
@@ -277,8 +285,8 @@ if not _api_key():
     st.info("Add ANTHROPIC_API_KEY to your .env file to use the chatbot.")
     stop_page()
 
-st.caption("Examples: *Why is the top-ranked stock first today?* · *Which chips names do the Munger and Duan lenses "
-           "disagree on most?* · *How has NVDA's Buffett-lens score moved this month?*")
+st.caption("Examples: *Which companies changed tier today, and why?* · *Why is NVDA Fit for the Buffett lens but No "
+           "for the Duan lens?* · *Which vetoes did the Munger lens trigger?* · *What evidence backs MCO's moat subscore?*")
 
 if "chat" not in st.session_state:
     st.session_state.chat = []
@@ -290,7 +298,7 @@ for m in st.session_state.chat:
             with st.expander("Queries used"):
                 st.code("\n\n".join(m["trace"]))
 
-if prompt := st.chat_input("Ask about today's ranking, a ticker or an investor lens"):
+if prompt := st.chat_input("Ask about today's tiers, a company or an investor lens"):
     st.session_state.chat.append({"role": "user", "content": prompt})
     with st.chat_message("user"):
         st.markdown(T.md_escape(prompt))

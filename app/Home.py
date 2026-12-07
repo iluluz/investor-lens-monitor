@@ -1,118 +1,106 @@
-"""Investor-Lens Daily Monitor: Today page.
+"""Investor-Lens Daily Monitor: Today page (tiers per lens, tier changes, disagreements, lenses in fit).
 
 Run from the repo root:  streamlit run app/Home.py
 """
-import altair as alt
 import pandas as pd
 import streamlit as st
 
-from appdata import INV, LABEL, SHORT, T, date_picker, footer, refresh_button, setup
+from appdata import INV, LABEL, SHORT, T, date_picker, footer, refresh_button, setup, tier_cell, tier_chip, tier_heatmap
 
 t = setup("Investor-Lens Daily Monitor")
 date = date_picker(t)
 refresh_button()
-day = T.day_view(t, date)
-scale = t.get("score_scale", "pm100")
-lo, hi = T.SCALES[scale]
+scale = t.get("score_scale", "lens5")
+prev = T.prev_date(t, date)
+day = T.day_scores(t, date)
+if note := T.coverage_note(t, day):
+    st.warning(note, icon="⚠️")
 
 sectors = sorted(day["sector"].dropna().unique().tolist())
 pick = st.sidebar.multiselect("Sectors", sectors, default=sectors)
 view = day[day["sector"].isin(pick)] if pick else day
+cv = T.company_view(t, date, view)
 
-# --- headline numbers ---------------------------------------------------------
+# --- headline numbers ----------------------------------------------------------------------
+changes = T.tier_changes(view)
+split = T.disagreements(view)
+all3 = cv[cv["n_fit"] == 3]["ticker"].tolist() if len(cv) else []
 c1, c2, c3, c4 = st.columns(4)
-top = day.iloc[0]
-c1.metric("Strongest today", top["ticker"], f"composite {top['composite']:+.2f}", delta_color="off")
-if day["disagreement"].notna().any():
-    dis = day.loc[day["disagreement"].idxmax()]
-    c2.metric("Most disputed", dis["ticker"], f"spread {dis['disagreement']:.2f}", delta_color="off")
+c1.metric("Fit for all three lenses", len(all3), ", ".join(all3) or "none", delta_color="off")
+c2.metric("Fit for at least one lens", int((cv["n_fit"] > 0).sum()) if len(cv) else 0, f"of {len(cv)} companies", delta_color="off")
+c3.metric("Tier changes", len(changes), f"since {prev}" if prev else "first scoring date", delta_color="off")
+c4.metric("Fit for one lens, No for another", len(split), ", ".join(split) or "none", delta_color="off")
+
+# --- tier changes: the daily alert, grouped by lens ----------------------------------------------
+st.subheader(f"Tier changes since {prev}" if prev else "Tier changes")
+if changes.empty:
+    st.markdown("None." if prev else "None: first scoring date, no earlier tier to compare with.")
 else:
-    c2.metric("Most disputed", "–")
-if day["rank_change"].notna().any():
-    up = day.loc[pd.to_numeric(day["rank_change"]).idxmax()]
-    c3.metric("Biggest riser", up["ticker"], f"+{int(up['rank_change'])} places")
-else:
-    c3.metric("Biggest riser", "–")
-c4.metric("Universe", f"{len(day)} stocks", f"{len(sectors)} sectors", delta_color="off")
+    st.caption("TICKER previous → current tier; a veto (no score) or a flag (score kept) in brackets.")
+    for col, (inv, ch) in zip(st.columns(len(INV)), T.changes_by_lens(view).items()):
+        with col:
+            st.markdown(f"**{LABEL[inv]}**")
+            st.markdown("\n".join(f"- {T.md_escape(T.change_line(r))}" for _, r in ch.iterrows()) or "None.")
 
-# --- ranking table --------------------------------------------------------------
-st.subheader(f"Ranking for {date}")
-has_raw = T.use_raw(day)
-st.caption("Rank 1 = strongest composite of the three lens z-scores. "
-           + (f"Bars show raw lens scores ({T.scale_text(scale)}); an empty bar means {T.NO_SCORE}. "
-              if has_raw else "Lens columns are z-scores (raw scores not available). ")
-           + "Every lens is an AI simulation, not the investor's own view.")
-cols = ["rank_overall", "rank_change", "ticker", "sector"]
-cols += [f"raw_{i}" for i in INV] if has_raw else [f"score_{i}" for i in INV]
-cols += ["composite", "disagreement", "rank_sector"]
-cols += [c for c in ("ret_1d", "ret_1m") if c in view.columns]
+# --- tier board ------------------------------------------------------------------------------
+st.subheader(f"Tier board · {T.date_label(t, date)}")
+st.caption(f"Each lens sorts the companies into Fit / Watch / No, A to Z within a tier, with the lens score "
+           f"({T.scale_text(scale)}). 'veto' = blocking veto, no score; ↑ / ↓ = moved tier since {prev or 'the last run'}. "
+           "Tiers are verdicts, not a ranking, and not a buy list.")
+board = T.tier_board(view)
+for col, inv in zip(st.columns(len(INV)), INV):
+    with col, st.container(border=True):
+        st.markdown(f"**{LABEL[inv]}**")
+        for k in T.TIERS:
+            rows = board[inv][k]
+            chips = " · ".join(tier_chip(r, scale) for _, r in rows.iterrows()) or "–"
+            st.markdown(f"**{T.TIER_LABEL[k]}** ({len(rows)}, {T.TIER_TEXT[k]})  \n{chips}")
+st.caption(T.TIER_NOTE)
 
-table = view[cols].copy()
-table["rank_change"] = pd.to_numeric(table["rank_change"], errors="coerce")
-for c in ("ret_1d", "ret_1m"):
-    if c in table.columns:
-        table[c] = table[c] * 100
+# --- disagreements ---------------------------------------------------------------------------------
+st.subheader("Where the lenses disagree")
+st.caption("Fit for one lens and No for another. 'veto' = blocking veto, no score; 'flag' = the score is kept.")
+if not split:
+    st.markdown("None today.")
+for tk in split:
+    g = view[view["ticker"] == tk].set_index("investor")
+    with st.container(border=True):
+        st.markdown(f"**{tk}** · {g['sector'].iloc[0]}")
+        for inv in INV:
+            if inv not in g.index:
+                continue
+            r = g.loc[inv]
+            if r["tier"] not in ("fit", "no"):
+                continue
+            vf = T.veto_flag(r)
+            st.markdown(f"- {LABEL[inv]}: **{T.TIER_LABEL[r['tier']]}**, {T.fmt_score(r.get('score'), scale)}"
+                        + (f" · {T.md_escape(vf)}" if vf else "")
+                        + f"  \n  {T.md_escape(T.first_sentence(r.get('reasoning'), 180))}")
+st.page_link("pages/1_Ticker.py", label="Open a company for the six subscores and evidence →")
 
-cfg = {
-    "rank_overall": st.column_config.NumberColumn("#", width="small"),
-    "rank_change": st.column_config.NumberColumn("vs prev", format="%+d", help="Places moved since the previous ranking date"),
-    "ticker": st.column_config.TextColumn("Ticker"),
-    "sector": st.column_config.TextColumn("Sector"),
-    "composite": st.column_config.NumberColumn("Composite (z)", format="%+.2f"),
-    "disagreement": st.column_config.NumberColumn("Disagreement", format="%.2f", help="Max minus min of the three z-scores"),
-    "rank_sector": st.column_config.NumberColumn("Sector rank", width="small"),
-    "ret_1d": st.column_config.NumberColumn("1d %", format="%+.1f"),
-    "ret_1m": st.column_config.NumberColumn("1m %", format="%+.1f"),
-}
-for i in INV:
-    if has_raw:
-        cfg[f"raw_{i}"] = st.column_config.ProgressColumn(
-            SHORT[i], min_value=lo, max_value=hi, format="%.1f" if scale == "lens5" else "%+d",
-            help=f"{LABEL[i]}; empty = {T.NO_SCORE}")
-    else:
-        cfg[f"score_{i}"] = st.column_config.NumberColumn(f"{SHORT[i]} (z)", format="%+.2f", help=LABEL[i])
-
-st.dataframe(table, column_config=cfg, hide_index=True, height=min(38 * (len(table) + 1), 940))
-
-# --- heatmap ----------------------------------------------------------------------
-left, right = st.columns([3, 2])
-with left:
-    st.subheader("Three lenses side by side")
-    vcol = "raw_" if has_raw else "score_"
-    long = view.melt(id_vars=["ticker", "rank_overall"], value_vars=[f"{vcol}{i}" for i in INV],
-                     var_name="investor", value_name="score")
-    long["investor"] = long["investor"].str.replace(vcol, "", regex=False).map(SHORT)
-    dom = [lo, hi] if has_raw else [-2.5, 2.5]
-    mid = (lo + hi) / 2 if has_raw else 0
-    order = view.sort_values("rank_overall")["ticker"].tolist()
-    st.caption(f"AI-simulated lenses; blank cell = {T.NO_SCORE}.")
-    heat = (
-        alt.Chart(long)
-        .mark_rect()
-        .encode(
-            x=alt.X("investor:N", title=None, sort=[SHORT[i] for i in INV], axis=alt.Axis(orient="top", labelAngle=0)),
-            y=alt.Y("ticker:N", title=None, sort=order),
-            color=alt.Color("score:Q", scale=alt.Scale(scheme="redblue", domain=dom, domainMid=mid), title="score"),
-            tooltip=["ticker", alt.Tooltip("investor:N", title="lens"),
-                     alt.Tooltip("score:Q", format=(".1f" if scale == "lens5" else "+.0f") if has_raw else "+.2f")],
-        )
-        .properties(height=max(22 * len(order), 200), width="container")
-    )
-    st.altair_chart(heat)
-
-with right:
-    st.subheader("Where they disagree")
-    s = T.scores_on(t, date)
-    for _, r in view.nlargest(3, "disagreement").iterrows():
-        with st.container(border=True):
-            st.markdown(f"**{r['ticker']}** · {r['sector']} · overall #{int(r['rank_overall'])} · spread {r['disagreement']:.2f}")
-            for inv in INV:
-                row = s[(s["ticker"] == r["ticker"]) & (s["investor"] == inv)]
-                if row.empty:
-                    continue
-                row = row.iloc[-1]
-                reason = T.md_escape(T.first_sentence(row.get("reasoning"), 160))
-                st.markdown(f"- {LABEL[inv]} **{T.fmt_score(row.get('score'), scale)}**{T.stance_label(row)}: {reason}")
-    st.page_link("pages/1_Ticker.py", label="Open a ticker for full reasoning →")
+# --- one number per company -----------------------------------------------------------------------
+st.subheader("Lenses in fit, by company")
+st.caption("One number per company: how many of the three lenses put it in Fit. Sorted by that number, then A to Z. "
+           "Hover a cell for the tier, score, previous tier and vetoes.")
+order = cv["ticker"].tolist()
+tab_chart, tab_table = st.tabs(["Grid", "Table"])
+with tab_chart:
+    if order:
+        st.altair_chart(tier_heatmap(view, order, scale))
+with tab_table:
+    table = pd.DataFrame({"ticker": cv["ticker"], "sector": cv["sector"], "n_fit": cv["n_fit"].astype(int),
+                          **{inv: [tier_cell(a, b, scale) for a, b in zip(cv[f"tier_{inv}"], cv[f"score_{inv}"])] for inv in INV}})
+    for c in ("ret_1d", "ret_1m"):
+        if c in cv.columns:
+            table[c] = cv[c] * 100
+    cfg = {
+        "ticker": st.column_config.TextColumn("Ticker"),
+        "sector": st.column_config.TextColumn("Sector"),
+        "n_fit": st.column_config.ProgressColumn("Lenses in fit", min_value=0, max_value=3, format="%d of 3"),
+        "ret_1d": st.column_config.NumberColumn("1d %", format="%+.1f"),
+        "ret_1m": st.column_config.NumberColumn("1m %", format="%+.1f"),
+        **{inv: st.column_config.TextColumn(SHORT[inv], help=LABEL[inv]) for inv in INV},
+    }
+    st.dataframe(table, column_config=cfg, hide_index=True, height=min(36 * (len(table) + 1), 920))
 
 footer()
