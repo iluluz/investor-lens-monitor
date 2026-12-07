@@ -33,8 +33,9 @@ knowledge_base/cards/dedup_report.csv
 chroma_db/
 test/
 .DS_Store
-# downloaded archives (vector DB from Drive)
+# downloaded archives (vector DB from Drive, incl. chroma_db.zip)
 *.zip
+output/
 # product layer (Christella): mock scores, reports built from mock scores, local Streamlit secrets
 data/mock/
 reports/mock/

@@ -3,7 +3,7 @@
 python -m src.eval.deck_figures        (needs matplotlib: pip install matplotlib; not in requirements.txt)
 
 Numbers are copied from docs/eval_summary.md (our backtest, sections 1 and 2) and from Jack's card
-test (docs/eval/card_backtest_results.md); update both places together.
+test (docs/card_backtest_results.md, sections 2 and 5); update both places together.
 """
 from pathlib import Path
 

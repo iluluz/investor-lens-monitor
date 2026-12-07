@@ -13,9 +13,9 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 ROOT = REPO_ROOT / "knowledge_base"
 load_dotenv(REPO_ROOT / ".env")
 MD_DIR = ROOT / "md"              # 去重后的 md 文件,按人物分文件夹,见 README
-# 向量库存放位置。可用环境变量 KB_CHROMA_DIR 改到别处:Windows 上路径含中文时,
+# 向量库存放位置。可用环境变量 KB_CHROMA_DIR 改到别处,比如仓库约定的 data/vectordb/。Windows 上路径含中文时,
 # chromadb 读不了原文切块的 HNSW 索引(卡片库小,不受影响),要放到纯英文路径。
-CHROMA_DIR = Path(os.environ.get("KB_CHROMA_DIR") or ROOT / "chroma_db")
+CHROMA_DIR = Path(os.environ["KB_CHROMA_DIR"]).resolve() if os.environ.get("KB_CHROMA_DIR") else ROOT / "chroma_db"
 CARDS_DIR = ROOT / "cards"        # 卡片文件(审核后的 .yaml)
 CARDS_RAW = CARDS_DIR / "extracted" / "cards_raw.jsonl"          # 模型提取的原始结果
 CARDS_PROGRESS = CARDS_DIR / "extracted" / "progress.txt"        # 已处理的段落,用于断点续跑
@@ -51,6 +51,10 @@ KB_VERSION = f"{KB_VERSION_BASE}-{_cards_hash()}"
 
 # 没有原文出处(比如书)的卡片,按人物给一个保守的发表日期:取能确定的最晚日期
 DEFAULT_PERSON_DATE = {"格雷厄姆": "1973-12-31", "茨威格": "2003-12-31", "巴菲特": "1984-12-31"}
+
+# 团队规则:各人物最晚只用到哪一天发表的资料。检索时一律过滤,和 before_date 无关。
+# 巴菲特 2026 年的两封信(卸任董事长的信、感恩节信)不在框架范围内,所以截到 2025 年底。
+PERSON_MAX_DATE = {"巴菲特": "2025-12-31"}
 
 # ---------------- 子项和视角(与 value_lens skill 一致) ----------------
 SUBSCORES = ["moat", "management", "financials", "valuation", "risk", "understandability"]

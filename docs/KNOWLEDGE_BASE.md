@@ -15,6 +15,8 @@ value_lens 借鉴巴菲特、芒格、段永平的投资体系,对股票池(`dat
 | 财务质量、估值的代码打分 | lulu | |
 | 准备输入材料、调用模型、执行权重和否决规则 | lulu | 定性子项的卡片通过 `search_kb` 获取 |
 
+向量模型是 BAAI/bge-m3:建库和查询用的是同一个模型,`search_kb` 会自动用它把查询转成向量。
+
 知识库只提供"依据",不打分:定性子项(护城河、管理层、风险、可理解性)由模型打分时,`search_kb` 提供相关的原则卡片,模型在结论里引用卡片的 `card_id`。
 
 ## 2. 当前进展
@@ -88,6 +90,7 @@ cards = search_kb(
 | `source` | 出处,例如"伯克希尔 2000 年致股东的信" |
 | `quote` | 原话,不超过 60 个字符,已核对过原文;可能为空 |
 | `date` | 发表日期 `YYYY-MM-DD`,规则见 4.3 |
+| `url` | 出处链接,来自 `data/sources.csv` 的 `source_url` 列;没填的资料为空 |
 | `support` | 例如"在 16 份资料中出现,共 16 张相似卡片" |
 | `applies_to` | 子项列表 |
 | `distance` | 和查询的距离,越小越相关。切题的卡片一般在 0.38~0.52 之间 |
@@ -109,7 +112,9 @@ cards = search_kb(
 
 **合写的核心卡片**由多张相似卡片合成,日期取其中**最早**的那份资料的日期:这个原则最早在那时就已经公开了。
 
-回测区间是 2026 年 7~12 月,真正会被过滤掉的只有这段时间发表的资料(比如巴菲特 2026-09-18 卸任董事长的信、2026-11-16 的感恩节信)。
+回测区间是 2026 年 7~12 月,真正会被过滤掉的只有这段时间发表的资料。
+
+**团队规则:巴菲特的资料只用到 2025 年底。** 巴菲特 2026 年的两封信(2026-09-18 卸任董事长的信、2026 年感恩节信)不在框架范围内,`search_kb` 和 `search_raw` 无论是否传 `before_date`,都会排除巴菲特 2025-12-31 之后的内容。这条规则在 `kb_pipeline/config.py` 的 `PERSON_MAX_DATE` 里,不需要重建向量库。
 
 ### 4.4 `KB_VERSION`
 
@@ -149,7 +154,7 @@ python kb_pipeline/retrieve.py "公司负债率很高,靠借钱扩张" --lens mu
 
 ### 6.2 需要原文层
 
-从 Google Drive 下载 `chroma_db.zip`,解压到 `knowledge_base/chroma_db/`,再运行一次 `build_cards_index.py`。这要求 chromadb 版本和建库时一致,所以 `kb_pipeline/requirements.txt` 里要写死版本号。
+从 Google Drive 下载 `chroma_db.zip`,解压到 `knowledge_base/chroma_db/`,再运行一次 `build_cards_index.py`。如果想放在仓库约定的 `data/vectordb/`,解压到那里,并设置环境变量 `KB_CHROMA_DIR=data/vectordb`(在 import `src.kb` 之前设置;如果你们的代码用 python-dotenv 加载 `.env`,写进 `.env` 即可),所有脚本和 `search_kb` 都会使用这个位置。这要求 chromadb 版本和建库时一致,所以 `kb_pipeline/requirements.txt` 里要写死版本号。
 
 ## 7. 已知限制
 
