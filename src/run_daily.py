@@ -9,8 +9,11 @@ python -m src.run_daily --ci               GitHub Actions (.github/workflows/dai
                                            insider trades and profiles are updated; stops at once (no
                                            model calls) when the date is already scored
 
-The knowledge base is the principle-card index, built from the card files in git
-(kb_pipeline/build_cards_index.py); the raw-text vector DB is not needed for scoring.
+Retrieval follows Jack's route (src/agents/lens.py, cards_for): the closest principle card first
+(index built from the card files in git, kb_pipeline/build_cards_index.py), plus the investor's
+raw-text passage when no card is within 0.52 (search_raw, raw-text DB at KB_CHROMA_DIR). Locally
+the raw-text DB is required. GitHub Actions never has it (KB_RAW_OPTIONAL=1): scoring goes on while
+every card is within 0.52 and stops if any slot would need a raw passage.
 A failing data job is logged and the run goes on with the data on disk; scoring only starts if
 prices and features exist for the date.
 Outputs: data/derived/value_lens/scores.parquet (all results), tiers.parquet (tier history),
