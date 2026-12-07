@@ -43,7 +43,7 @@ jobs:
             kb_pipeline/requirements.txt
       - name: Install (CPU torch for the embedding model)
         run: |
-          pip install torch --index-url https://download.pytorch.org/whl/cpu
+          pip install torch==2.15.0 --index-url https://download.pytorch.org/whl/cpu   # same version as kb_pipeline/requirements.txt
           pip install -r requirements.txt -r kb_pipeline/requirements.txt
       - name: Cache the bge-m3 embedding model (about 2 GB)
         uses: actions/cache@v4

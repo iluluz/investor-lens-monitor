@@ -6,6 +6,8 @@
     python kb_pipeline/add_dates.py --raw      # 同时给原文向量库的每一块加日期(不用重新计算向量,几分钟)
     python kb_pipeline/add_dates.py --force    # 已有 date 的卡片也重新计算
 
+同时会把 md 文件头里的 source_url(也就是 data/sources.csv 里填的链接)写进卡片和原文块的 url 字段。
+
 卡片的日期怎么定:
 - 合写的核心卡片由一类卡片合成,取这一类里最早的那份资料的日期:这个原则最早在那时就已经公开了。
 - 每份资料的日期来自 md 文件头,规则见 dates.py:拿不准时取最晚可能的日期。
@@ -31,6 +33,11 @@ def doc_dates():
     return out
 
 
+def doc_urls():
+    """doc_id → 来源链接(来自 md 文件头的 source_url,也就是 data/sources.csv 里填的)"""
+    return {d.doc_id: d.url for d in load_docs()}
+
+
 def dump_with_header(path, cards):
     """保留文件开头的注释行,再写回卡片。"""
     header = []
@@ -43,7 +50,7 @@ def dump_with_header(path, cards):
     path.write_text("\n".join(header + [body]) if header else body, encoding="utf-8")
 
 
-def date_cards(dates, force):
+def date_cards(dates, urls, force):
     review = {}
     if config.CARDS_FOR_REVIEW.exists():
         for c in yaml.safe_load(config.CARDS_FOR_REVIEW.read_text(encoding="utf-8")) or []:
@@ -55,9 +62,14 @@ def date_cards(dates, force):
         changed = 0
         for c in cards:
             if c.get("date") and not force:
+                if c.get("source_doc") and urls.get(c["source_doc"]) and c.get("url") != urls[c["source_doc"]]:
+                    c["url"] = urls[c["source_doc"]]
+                    changed += 1
                 continue
             members = c.get("cluster_members") or [c["card_id"]]
             docs = {review.get(m) for m in members} | {c.get("source_doc")}
+            if c.get("source_doc") and urls.get(c["source_doc"]):
+                c["url"] = urls[c["source_doc"]]
             found = sorted(dates[d][0] for d in docs if d and d in dates and dates[d][0])
             if found:
                 c["date"], c["date_basis"] = found[0], "earliest_source"
@@ -73,7 +85,7 @@ def date_cards(dates, force):
     return unknown
 
 
-def date_raw(dates):
+def date_raw(dates, urls):
     from retrieve import _col
     col = _col(config.RAW_COLLECTION)
     n = 0
@@ -81,11 +93,12 @@ def date_raw(dates):
         got = col.get(where={"doc_id": doc_id}, include=["metadatas"])
         if not got["ids"]:
             continue
-        metas = [dict(m, date_iso=iso, date_int=to_int(iso)) for m in got["metadatas"]]
+        metas = [dict(m, date_iso=iso, date_int=to_int(iso), url=urls.get(doc_id) or m.get("url", ""))
+                 for m in got["metadatas"]]
         for b in range(0, len(metas), 500):
             col.update(ids=got["ids"][b:b + 500], metadatas=metas[b:b + 500])
         n += len(metas)
-    print(f"原文库:{n:,} 块已加上日期")
+    print(f"原文库:{n:,} 块已更新日期和链接")
 
 
 def main():
@@ -107,13 +120,15 @@ def main():
         for iso, t in recent:
             print(f"  {iso}  {t}")
 
-    unknown = date_cards(dates, args.force)
+    urls = doc_urls()
+    print(f"有来源链接的资料:{sum(1 for u in urls.values() if u)}/{len(urls)} 份")
+    unknown = date_cards(dates, urls, args.force)
     if unknown:
         print(f"\n有 {len(unknown)} 张卡片定不出日期,历史回测时会被排除,建议手动补上 date:")
         for u in unknown[:20]:
             print("  " + u)
     if args.raw:
-        date_raw(dates)
+        date_raw(dates, urls)
     print("\n下一步:python kb_pipeline/build_cards_index.py")
 
 

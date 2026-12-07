@@ -56,6 +56,7 @@ def card_meta(c):
         "when_to_use": c["when_to_use"],
         "applies_to": ",".join(c["applies_to"]),
         "date": str(c.get("date") or ""),
+        "url": str(c.get("url") or ""),
         "date_int": to_int(str(c.get("date") or "")),   # 历史回测按 before_date 过滤用
         "source": c["source"],
         "source_doc": c.get("source_doc", "") or "",

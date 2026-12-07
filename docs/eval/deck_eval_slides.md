@@ -36,40 +36,39 @@ Four slides, about 3 minutes. Charts are in `docs/eval/figures/` (PNG, 200 dpi);
 **Title:** The principle cards make scores more faithful to the framework, not more profitable
 
 **Say:**
-- Jack tested the cards on their own. He scored the same companies with and without them: 7 dates in 2025 to 2026, anonymised inputs.
-- Returns: no difference (left panel).
-- Scores: a consistent shift in each investor's direction (right panel). With cards:
+- Jack tested the cards on their own. He scored the same companies with and without them in two opposite markets: 2022-23, when value stocks did well, and 2025-26, when cyclical and speculative stocks led. Inputs were anonymised.
+- Returns: no difference in either period (left panel shows 2025-26).
+- Scores: a consistent shift in each investor's direction, in both periods (right panel). With cards:
   - moat falls for commodity businesses such as uranium and memory chips;
   - management rises for strong capital allocators such as NVIDIA, TSMC and Moody's;
   - "too hard" vetoes rise by about 60%.
   - For moat and management, this shift is 2 to 5 times the model's own run-to-run noise.
-- Every judgement cites a card or a dated source passage, so a reader can trace it to the investor's own words.
+- When asked to state how each card applies, the model's stances matched its score changes (correlation +0.61 for management). Every judgement cites a card or a dated source passage, so a reader can trace it to the investor's own words.
 
-## Slide 4. Two backtests, two signs: why both hold
+## Slide 4. The return link depends on the market, not on us
 
-**No chart.** A two-column table works best:
+**No chart.** A table works best:
 
-| | Jack's card test | Our backtest |
-|---|---|---|
-| Question | Do cards add to returns? | Does the whole scoring carry information? |
-| Period | 2025-03 to 2026-08 | 2026-07 to 2026-10 |
-| Horizon | 3 and 6 months | 4 weeks |
-| Result | IC slightly negative, with or without cards | IC +0.19 to +0.23 |
+| | Jack: 2022-23 | Jack: 2025-26 | Ours: Jul to Oct 2026 |
+|---|---|---|---|
+| Market | Value did well | Cyclical, speculative led | Steady quality did well |
+| Horizon | 3 to 6 months | 3 to 6 months | 4 weeks |
+| Framework IC | about +0.05 | about −0.05 | +0.19 to +0.23 (within sector) |
+| Cards change it? | No | No | (not tested; cards always on) |
 
 **Say:**
-- In 2025 to mid-2026 the market rewarded what these frameworks avoid: cyclical, loss-making and turnaround stocks. Even the purely mechanical valuation score had a negative IC then.
-- In our window, steady quality companies did well.
-- So the sign depends on the market regime. A value framework never promised to win every quarter.
-- What the product reliably delivers:
+- The same framework had a positive link to returns in one period and a negative one in another. Even the purely mechanical valuation score flipped sign.
+- In both of Jack's periods, "fits the framework" companies trailed "does not fit" over 6 months. Our positive 4-week result is one 5-month window. We do not claim a lasting edge.
+- That is expected: these investors never tried to win the next quarter. What the product reliably delivers:
   - tiers faithful to each investor's framework;
-  - a reason for every tier;
+  - a reason for every tier, traceable to the investor's words;
   - a daily alert when something material changes.
 
 ## Likely questions
 
 | Question | Short answer |
 |---|---|
-| Is this a trading signal? | No. It is a monitor of fit with three public frameworks. The return tests check that it is not noise, not that it beats the market. |
+| Is this a trading signal? | No. It is a monitor of fit with three public frameworks. Across three test periods the link to returns changed sign, so we do not sell it as one. |
 | Could the model know the future? | All 5 dates are after its training cutoff (we probed it). Every input, including news and cards, is cut at the scoring date. |
 | Why are the three lenses so similar? | They share six subscores and differ mainly in weights (rank correlation 0.91 to 0.98). Lens-specific subscores are future work. |
 | Does Claude make things up? | An automatic audit checks every result: 0 invented card ids, 0 misquoted principles. |
