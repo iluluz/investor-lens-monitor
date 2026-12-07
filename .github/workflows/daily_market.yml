@@ -1,8 +1,8 @@
-name: daily-market   # PM group (Ninon): prices + news from Tiingo/Finnhub, then the daily report
+name: daily-market   # PM group (Ninon): prices + news from Tiingo/Finnhub. lulu's daily-score starts when this finishes.
 
 on:
   schedule:
-    # UTC cron. 10 minutes after lulu's ingest-structured run, so the report sees today's filings.
+    # UTC cron. 10 minutes after lulu's ingest-structured run.
     - cron: "45 22 * * 1-5"   # 17:45 EST / 18:45 EDT
     - cron: "45 0 * * 2-6"    # 19:45 EST / 20:45 EDT, backup run
   workflow_dispatch:
@@ -13,7 +13,7 @@ on:
         default: "5"
 
 concurrency:
-  group: data-writer          # shared with lulu's ingest-structured: one writer at a time
+  group: data-writer          # shared with ingest-structured and daily-score: one writer at a time
   cancel-in-progress: false
 
 permissions:
@@ -32,32 +32,28 @@ jobs:
           python-version: "3.12"
           cache: pip
           cache-dependency-path: requirements-ingest.txt
-      - run: pip install -r requirements-ingest.txt pyyaml
+      - run: pip install -r requirements-ingest.txt
 
-      - name: Prices and news
+      - name: Prices
         env:
           TIINGO_API_KEY: ${{ secrets.TIINGO_API_KEY }}
+        run: python -m src.ingest.market prices --days "${{ inputs.days || '5' }}"
+
+      - name: News
+        continue-on-error: true   # a Finnhub outage must not block today's scoring
+        env:
           FINNHUB_API_KEY: ${{ secrets.FINNHUB_API_KEY }}
-        run: python -m src.ingest.market --days "${{ inputs.days || '5' }}"
+        run: python -m src.ingest.market news --days "${{ inputs.days || '5' }}"
 
-      # Placeholder: daily scoring goes here once lulu confirms it runs in this workflow
-      # (needs ANTHROPIC_API_KEY as a repo secret).
+      # The daily report is built by lulu's daily-score workflow, after scoring.
 
-      - name: Daily report
-        if: always()
-        run: |
-          if [ ! -f src/report/daily_report.py ]; then echo "report code not on main yet, skipping"; exit 0; fi
-          if [ ! -f data/market/scores.parquet ]; then echo "no real scores yet, skipping report"; exit 0; fi
-          python -m src.report.daily_report --source real
-
-      - name: Commit new data and report
+      - name: Commit new data
         if: always()
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add data/market
-          if [ -d reports ]; then git add reports; fi
           if git diff --cached --quiet; then echo "nothing new"; exit 0; fi
-          git commit -m "data: prices, news, report $(date -u +%F)"
+          git commit -m "data: prices + news $(date -u +%F)"
           git pull --rebase
           git push
