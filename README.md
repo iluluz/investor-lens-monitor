@@ -20,7 +20,8 @@ Team SOP: https://claude.ai/artifact/Gsbi6TbKN7QfkByjaU8YX2
 SEC EDGAR, Treasury, FX, EIA, 13F ─┐
 Tiingo prices, Finnhub news ───────┼─> data/market/*.parquet ─> features (point-in-time)
                                    │                               │
-principle cards (knowledge_base/) ─┴─> card index (bge-m3) ──> retrieval
+principle cards (knowledge_base/) ─┴─> card index (bge-m3) ──> retrieval: closest card first;
+raw-text passages (outside git) ─────> raw index (bge-m3) ───> raw passage if no card within 0.52
                                                                    │
                        Claude (3 runs a company, averaged) <───────┘
                                    │
