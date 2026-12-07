@@ -131,6 +131,17 @@ Reproduce, with no model calls: `python -m src.eval.version_compare`, `python -m
 | `reports/` | Daily reports |
 | `docs/` | Design, rules, data contract, evaluation, handovers |
 
+## Why scoring uses the principle cards only
+
+The knowledge base has two parts: 262 principle cards, and about 33,000 raw-text chunks from the investors' full texts. Scoring retrieves **cards only**; the chatbot can search both. The raw chunks are left out of scoring for four reasons:
+
+1. **No look-ahead.** Cards carry a date, so a backtest only sees cards dated before the scoring date. The raw chunks do not carry reliable dates yet.
+2. **Checkable citations.** A card holds one principle, a short quote and its source. The audit can therefore check that every quote Claude uses appears word for word in a card it was given. Long raw passages could be quoted out of context, and that check would no longer work.
+3. **Fewer moving parts.** A "fall back to raw text when no card is close enough" step needs a calibrated similarity cut-off. It would also add noise and prompt length. And the knowledge-base version (`KB_VERSION`) fingerprints the cards only.
+4. **Copyright.** The full texts and the raw-text database never go into git, so the GitHub Actions workflow cannot use them. It rebuilds the card index from `knowledge_base/cards/` on every run.
+
+This is a design choice, not a measured result: we have not compared cards-only scoring with cards plus raw text. Adding raw text to scoring is future work. It would need dated chunks, a calibrated cut-off, a version that covers the raw index, and a new backtest.
+
 ## Rules
 
 - Claude is used for inference only. No model is trained or fine-tuned on Claude outputs.
