@@ -124,7 +124,7 @@ Reproduce, with no model calls: `python -m src.eval.version_compare`, `python -m
 | `src/kb/`, `kb_pipeline/` | Knowledge-base build and retrieval (`search_kb`), by Jack |
 | `src/agents/` | Scoring (`lens.py`), tiers, the `scores` table export |
 | `src/eval/` | Backtests, calibration, version comparison, output audit, training-cutoff probe |
-| `src/report/`, `app/` | Daily report, Streamlit app, chatbot |
+| `src/report/`, `app/` | Daily report, Streamlit app, chatbot, by Christella |
 | `src/run_daily.py` | The daily run, used locally and by `daily-score` |
 | `data/market/` | Shared tables (contract in `docs/data_contract.md`), including `scores.parquet` |
 | `data/derived/` | Rebuilt locally; only the few tables the daily workflow needs are committed |

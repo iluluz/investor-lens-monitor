@@ -1,14 +1,15 @@
-"""Daily report: reports/YYYY-MM-DD.md from the ranking, scores and market tables.
+"""Daily report: reports/YYYY-MM-DD.md from the value_lens scores (tiers) and the market tables.
 
 Usage (from the repo root):
-    python -m src.report.daily_report                  # latest ranking date
+    python -m src.report.daily_report                  # latest scoring date
     python -m src.report.daily_report --date 2026-12-04
+    python -m src.report.daily_report --source real    # default: real if data/market/scores.parquet exists
     python -m src.report.daily_report --stdout         # print instead of writing
 
-Mock-score reports are written to reports/mock/ (gitignored), real ones to reports/.
-
-Reads only the ranking/scores tables and the market DB (never calls the agent).
-Every section degrades gracefully if a table is missing.
+Real-score reports are written to reports/, mock ones to reports/mock/ (gitignored).
+Reads only the scores table and the market tables (never calls the agents). Sections:
+tier board, tier changes, where the lenses disagree, companies by lenses in fit, market
+context, headlines and filings. Every section degrades gracefully if a table is missing.
 """
 from __future__ import annotations
 
@@ -21,13 +22,13 @@ import pandas as pd
 from src.report import tables as T
 
 INV = T.INVESTORS
-NAMES = T.INVESTOR_NAMES
 ITEM_LABELS = {
     "1.01": "material agreement", "1.02": "agreement ended", "2.01": "acquisition/disposal",
     "2.02": "earnings release", "2.03": "new debt", "5.02": "officer/director change",
     "5.07": "shareholder vote", "7.01": "Reg FD disclosure", "8.01": "other events",
 }
 MAIN_FORMS = {"8-K", "8-K/A", "10-Q", "10-Q/A", "10-K", "10-K/A", "6-K", "20-F", "40-F", "DEF 14A"}
+GENERATED = re.compile(r" · generated \d{4}-\d{2}-\d{2} \d{2}:\d{2} UTC")
 
 
 # ---------------------------------------------------------------------------
@@ -40,19 +41,8 @@ def _isna(v) -> bool:
         return False
 
 
-def f_z(v) -> str:
-    return "–" if _isna(v) else f"{float(v):+.2f}"
-
-
 def f_pct(v) -> str:
     return "–" if _isna(v) else f"{float(v) * 100:+.1f}%"
-
-
-def f_change(v) -> str:
-    if _isna(v):
-        return "–"
-    v = int(v)
-    return f"▲{v}" if v > 0 else (f"▼{-v}" if v < 0 else "=")
 
 
 def md_table(df: pd.DataFrame, headers: list[str], fmt: dict | None = None) -> str:
@@ -69,123 +59,152 @@ def md_table(df: pd.DataFrame, headers: list[str], fmt: dict | None = None) -> s
     return "\n".join(lines)
 
 
-def _score_cols(t: dict, day: pd.DataFrame) -> tuple[list[str], list[str], dict, str]:
-    """Raw lens scores if we have them (any scale), else the z-scores from the ranking."""
-    raw = T.use_raw(day)
-    scale = t.get("score_scale", "pm100")
-    cols = [f"raw_{i}" if raw else f"score_{i}" for i in INV]
-    heads = [T.LENS_SHORT[i] + ("" if raw else " (z)") for i in INV]
-    fmt = {c: ((lambda v, s=scale: T.fmt_score(v, s)) if raw else f_z) for c in cols}
-    note = (f"Lens scores {T.scale_text(scale)}, AI simulations; '{T.NO_SCORE}' = no usable score."
-            if raw else "Lens columns are z-scores across the universe (raw scores not available).")
-    return cols, heads, fmt, note
+def _chip(r, scale: str) -> str:
+    """'MCO 4.0', 'MCO 4.0 ↑' (moved up a tier today), 'OKLO veto' (blocking veto, no score)."""
+    s = "veto" if _isna(r.get("score")) else T.fmt_score(r["score"], scale)
+    arrow = ""
+    if bool(r.get("tier_changed")) and r.get("tier") in T.TIERS and r.get("prev_tier") in T.TIERS:
+        arrow = " ↑" if T.TIERS.index(r["tier"]) < T.TIERS.index(r["prev_tier"]) else " ↓"
+    return f"{r['ticker']} {s}{arrow}"
+
+
+def _cell(tier, score, scale: str) -> str:
+    if _isna(tier):
+        return "–"
+    return f"{T.TIER_LABEL.get(tier, str(tier))} {'veto' if _isna(score) else T.fmt_score(score, scale)}"
 
 
 # ---------------------------------------------------------------------------
 # sections
 # ---------------------------------------------------------------------------
-def sec_header(t, date, day) -> str:
+def sec_header(t, date, day, cv) -> str:
     level, _ = T.score_status(t)
-    badge = {"mock": "🟡 MOCK scores (placeholder agent)", "stub": "🟠 LIVE scores, placeholder principles",
-             "live": "🟢 LIVE scores"}[level]
-    px_date = day["px_date"].dropna().max() if "px_date" in day.columns else None
+    badge = {"mock": "🟡 MOCK scores (placeholder data)", "stub": "🟠 Scores with placeholder principles",
+             "live": "🟢 value_lens scores"}[level]
+    px_date = cv["px_date"].dropna().max() if "px_date" in cv.columns else None
     gen = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
     kb = f" · knowledge base {t['kb_version']}" if t.get("kb_version") and level != "mock" else ""
+    mode = T.date_modes(t).get(date, "live")
+    kind = "" if mode == "live" else f" ({mode} date)"
     lines = [
-        f"# Investor-Lens Daily Monitor · {date}",
+        f"# Investor-Lens Daily Monitor · {date}{kind}",
         "",
-        f"**{badge}**{kb} · prices through {px_date or 'n/a'} · {len(day)} stocks · generated {gen}",
+        f"**{badge}**{kb} · prices through {px_date or 'n/a'} · {day['ticker'].nunique()} companies · generated {gen}",
         "",
         f"> {T.SHORT_DISCLAIMER}",
     ]
+    note = T.coverage_note(t, day)
+    if note:
+        lines += ["", f"> ⚠️ **{note}**"]
     return "\n".join(lines)
 
 
-def sec_top_bottom(t, day) -> str:
-    cols, heads, fmt, note = _score_cols(t, day)
-    base = ["rank_overall", "ticker", "sector", *cols, "composite", "disagreement"]
-    hdr = ["#", "Ticker", "Sector", *heads, "Composite (z)", "Disagreement"]
-    fmt = {**fmt, "composite": f_z, "disagreement": lambda v: "–" if _isna(v) else f"{float(v):.2f}"}
-    top = day.head(5)[base]
-    bot = day.tail(5)[base]
+def sec_board(t, day, prev) -> str:
+    scale = t.get("score_scale", "lens5")
+    board = T.tier_board(day)
+    rows = [{"lens": T.LENS_LABEL[i],
+             **{k: ", ".join(_chip(r, scale) for _, r in board[i][k].iterrows()) or "–" for k in T.TIERS}}
+            for i in INV]
+    hdr = ["Lens", *[f"{T.TIER_LABEL[k]} ({T.TIER_TEXT[k]})" for k in T.TIERS]]
+    arrows = f" ↑ / ↓ = moved up / down a tier since {prev}." if prev else ""
     return "\n".join([
-        "## Strongest and weakest through the three lenses",
+        "## Tier board",
         "",
-        "Ranked by the composite of the three lens z-scores (rank 1 = strongest). A signal, not a buy list. " + note,
+        f"Each lens sorts the companies into three tiers, A to Z within a tier, with the lens score "
+        f"({T.scale_text(scale)}). 'veto' = a blocking veto, no score.{arrows} Tiers are verdicts, not a ranking, "
+        "and not a buy list.",
         "",
-        "**Top 5**",
+        md_table(pd.DataFrame(rows), hdr),
         "",
-        md_table(top, hdr, fmt),
-        "",
-        "**Bottom 5**",
-        "",
-        md_table(bot, hdr, fmt),
+        f"_{T.TIER_NOTE}_",
     ])
 
 
-def sec_sectors(t, day) -> str:
-    cols, heads, fmt, _ = _score_cols(t, day)
-    out = ["## By sector", ""]
-    has_ret = "ret_1d" in day.columns
-    for sector, g in day.groupby("sector", sort=True):
-        g = g.sort_values("rank_sector")
-        base = ["rank_sector", "ticker", *cols, "composite", "rank_overall", "rank_change"]
-        hdr = ["#", "Ticker", *heads, "Composite (z)", "Overall", "vs prev"]
-        f = {**fmt, "composite": f_z, "rank_change": f_change}
-        if has_ret:
-            base += ["ret_1d", "ret_1m"]
-            hdr += ["1d", "1m"]
-            f.update({"ret_1d": f_pct, "ret_1m": f_pct})
-        out += [f"### {sector}", "", md_table(g[base], hdr, f), ""]
-    return "\n".join(out).rstrip()
+def sec_changes(t, day, prev) -> str:
+    """Grouped by lens: 'TICKER prev → tier', with the veto (null score) or flag (score kept) in brackets."""
+    title = f"## Tier changes since {prev}" if prev else "## Tier changes"
+    # tier_changed comes from the scoring run, so it is listed even without an earlier date here
+    if T.tier_changes(day).empty:
+        return f"{title}\n\n" + ("None." if prev else "None: this is the first scoring date, there is no earlier tier to compare with.")
+    lines = [title, ""]
+    for inv, ch in T.changes_by_lens(day).items():
+        lines += [f"**{T.LENS_LABEL[inv]}**", ""]
+        lines += [f"- {T.md_escape(T.change_line(r))}" for _, r in ch.iterrows()] or ["- None."]
+        lines.append("")
+    return "\n".join(lines).rstrip()
 
 
-def sec_movers(day, prev) -> str:
-    if prev is None or day["rank_change"].isna().all():
-        return "## Movers\n\nNo earlier ranking to compare with yet."
-    d = day.dropna(subset=["rank_change"])
-    up = d[d["rank_change"] > 0].nlargest(3, "rank_change")
-    down = d[d["rank_change"] < 0].nsmallest(3, "rank_change")
-    lines = [f"## Movers since {prev}", ""]
-    if up.empty and down.empty:
-        return "\n".join(lines + ["No rank changes."])
-    for _, r in up.iterrows():
-        lines.append(f"- **{r['ticker']}** up {int(r['rank_change'])} to #{int(r['rank_overall'])}")
-    for _, r in down.iterrows():
-        lines.append(f"- **{r['ticker']}** down {int(-r['rank_change'])} to #{int(r['rank_overall'])}")
-    return "\n".join(lines)
+MAX_CARDS = 5  # the lens's own cards come first in the export, then the subscores' cards
 
 
 def _evidence(row, cards: dict) -> str:
     """' · cards: ... · data: ...' for one lens: the principle cards and data fields the score cited."""
     ids, fields = T.as_list(row.get("cited_chunk_ids")), T.as_list(row.get("cited_data_fields"))
-    linked = [f"[`{c}`]({cards[c]['url']})" if cards.get(c, {}).get("url") else f"`{c}`" for c in ids]
-    return (f" · cards: {', '.join(linked) or 'none'}"
-            f" · data: {', '.join(f'`{f}`' for f in fields) or 'none'}")
+    linked = [f"[`{c}`]({cards[c]['url']})" if cards.get(c, {}).get("url") else f"`{c}`" for c in ids[:MAX_CARDS]]
+    more = f" and {len(ids) - MAX_CARDS} more" if len(ids) > MAX_CARDS else ""
+    out = f" · cards: {', '.join(linked) + more or 'none'}"
+    return out + (f" · data: {', '.join(f'`{f}`' for f in fields)}" if fields else "")
 
 
-def sec_disagreement(t, date, day) -> str:
-    top = day.nlargest(3, "disagreement")
-    s = T.scores_on(t, date)
-    scale = t.get("score_scale", "pm100")
-    cards = T.load_cards()
+def _score_or_veto(score, scale: str) -> str:
+    return "no score (blocking veto)" if _isna(score) else T.fmt_score(score, scale)
+
+
+def _vetoes(r) -> str:
+    """' · veto: …' only when the lens score is null; otherwise ' · flag: …' (the score stays)."""
+    vf = T.veto_flag(r)
+    return f" · {T.md_escape(vf)}" if vf else ""
+
+
+def sec_disagreement(t, day) -> str:
+    scale = t.get("score_scale", "lens5")
+    tickers = T.disagreements(day)
     lines = ["## Where the lenses disagree", "",
-             "The three names with the widest spread between lens scores: each lens's reason, "
-             "the principle cards it cited and the data fields it used.", ""]
-    for _, r in top.iterrows():
-        lines.append(f"**{r['ticker']}** ({r['sector']}, overall #{int(r['rank_overall'])}, spread {r['disagreement']:.2f})")
-        lines.append("")
-        for inv in INV:
-            row = s[(s["ticker"] == r["ticker"]) & (s["investor"] == inv)]
-            if row.empty:
-                lines.append(f"- {T.LENS_LABEL[inv]}: {T.NO_SCORE}")
+             "Companies that are **Fit** for one lens and **No** for another: each lens's tier, score, vetoes, "
+             "conclusion and the principle cards it cited.", ""]
+    if not tickers:
+        return "\n".join(lines + ["None: no company is Fit for one lens and No for another today."])
+    cards = T.load_cards()
+    for tk in tickers:
+        g = day[day["ticker"] == tk].set_index("investor")
+        fit = [T.LENS_SHORT[i] for i in INV if i in g.index and g.loc[i, "tier"] == "fit"]
+        no = [T.LENS_SHORT[i] for i in INV if i in g.index and g.loc[i, "tier"] == "no"]
+        sector = g["sector"].iloc[0]
+        lines += [f"**{tk}** ({sector}): Fit for {', '.join(fit)}; No for {', '.join(no)}", ""]
+        for i in INV:
+            if i not in g.index:
+                lines.append(f"- {T.LENS_LABEL[i]}: {T.NO_SCORE}")
                 continue
-            row = row.iloc[-1]
-            reason = T.md_escape(T.first_sentence(row.get("reasoning")))
-            lines.append(f"- {T.LENS_LABEL[inv]} {T.fmt_score(row.get('score'), scale)}{T.stance_label(row)}: "
-                         f"{reason}{_evidence(row, cards)}")
+            r = g.loc[i]
+            reason = T.md_escape(T.first_sentence(r.get("reasoning"), 220))
+            lines.append(f"- {T.LENS_LABEL[i]}: **{T.TIER_LABEL.get(r['tier'], r['tier'])}**, "
+                         f"{_score_or_veto(r.get('score'), scale)}. {reason}{_vetoes(r)}{_evidence(r, cards)}")
         lines.append("")
     return "\n".join(lines).rstrip()
+
+
+def sec_companies(t, cv) -> str:
+    scale = t.get("score_scale", "lens5")
+    if cv.empty:
+        return "## Companies by lenses in fit\n\nNo scores for this date."
+    df = pd.DataFrame({
+        "ticker": cv["ticker"], "sector": cv["sector"],
+        **{i: [_cell(a, b, scale) for a, b in zip(cv[f"tier_{i}"], cv[f"score_{i}"])] for i in INV},
+        "n_fit": cv["n_fit"].astype(int).astype(str) + " of 3",
+    })
+    hdr = ["Ticker", "Sector", *[T.LENS_SHORT[i] for i in INV], "Lenses in fit"]
+    fmt = {}
+    if "ret_1d" in cv.columns:
+        df["ret_1d"], df["ret_1m"] = cv["ret_1d"], cv["ret_1m"]
+        hdr += ["1d", "1m"]
+        fmt = {"ret_1d": f_pct, "ret_1m": f_pct}
+    return "\n".join([
+        "## Companies by lenses in fit",
+        "",
+        "One number per company: how many of the three lenses put it in Fit. Sorted by that number, then A to Z.",
+        "",
+        md_table(df, hdr, fmt),
+    ])
 
 
 def _tenor_years(x) -> float | None:
@@ -201,10 +220,10 @@ def _tenor_years(x) -> float | None:
     return None
 
 
-def sec_context(t, date, day) -> str:
+def sec_context(t, date, cv) -> str:
     lines = ["## Market context", ""]
-    if "ret_1d" in day.columns:
-        sec = day.groupby("sector")[["ret_1d", "ret_1m"]].mean().reset_index()
+    if "ret_1d" in cv.columns and cv["ret_1d"].notna().any():
+        sec = cv.groupby("sector")[["ret_1d", "ret_1m"]].mean().reset_index()
         lines += [md_table(sec, ["Sector", "Avg 1d", "Avg 1m"], {"ret_1d": f_pct, "ret_1m": f_pct}), ""]
 
     mt = t.get("macro_treasury")
@@ -233,16 +252,18 @@ def sec_context(t, date, day) -> str:
     return "\n".join(lines).rstrip()
 
 
-def sec_news_filings(t, date, day) -> str:
+def sec_news_filings(t, date, day, cv) -> str:
     lines = ["## Headlines and filings", ""]
-    focus = day.head(5)["ticker"].tolist() + day.tail(5)["ticker"].tolist() + day.nlargest(3, "disagreement")["ticker"].tolist()
-    order = {tk: i for i, tk in enumerate(dict.fromkeys(focus + day["ticker"].tolist()))}
+    # companies in today's story first: tier changes, disagreements, then Fit for any lens, then the rest
+    focus = (T.tier_changes(day)["ticker"].tolist() + T.disagreements(day)
+             + cv[cv["n_fit"] > 0]["ticker"].tolist() if len(cv) else [])
+    order = {tk: i for i, tk in enumerate(dict.fromkeys(focus + cv.get("ticker", pd.Series(dtype=str)).tolist()))}
 
     news = t.get("news")
     if news is not None and not news.empty:
         start = (pd.Timestamp(date) - timedelta(days=1)).strftime("%Y-%m-%d")
         n, _ = T.news_window(news, start, date)  # by as_of: only news public by the report date
-        n = n.copy()
+        n = n[n["ticker"].isin(order)].copy()
         if "headline" in n.columns:
             n = n.drop_duplicates("headline")
         n["_o"] = n["ticker"].map(order).fillna(999)
@@ -261,7 +282,7 @@ def sec_news_filings(t, date, day) -> str:
     if fil is not None and not fil.empty:
         dcol = "as_of_date" if "as_of_date" in fil.columns else "date"
         start = (pd.Timestamp(date) - timedelta(days=3)).strftime("%Y-%m-%d")
-        f = fil[(fil[dcol] >= start) & (fil[dcol] <= date)]
+        f = fil[(fil[dcol] >= start) & (fil[dcol] <= date) & fil["ticker"].isin(order)]
         main = f[f["form"].astype(str).str.upper().isin(MAIN_FORMS)].sort_values(dcol, ascending=False).head(12)
         if len(main):
             lines.append("**SEC filings, last 3 days**")
@@ -288,23 +309,26 @@ def sec_news_filings(t, date, day) -> str:
 
 
 def sec_footer(t) -> str:
-    srcs = "prices from Tiingo (yfinance backup), news from Finnhub, filings and fundamentals from SEC EDGAR, yields from US Treasury, nuclear outages from EIA"
+    srcs = ("scores from the value_lens agents (Claude, 3 runs a company, principle cards from the knowledge base), "
+            "prices from Tiingo (yfinance backup), news from Finnhub, filings and fundamentals from SEC EDGAR, "
+            "yields from US Treasury, nuclear outages from EIA")
     return "\n".join(["---", "", f"Data sources: {srcs}.", "", f"*{T.DISCLAIMER}*"])
 
 
 # ---------------------------------------------------------------------------
 def render_report(t: dict, date: str | None = None) -> tuple[str, str]:
     date = T.pick_date(t, date)
-    day = T.day_view(t, date)
+    day = T.day_scores(t, date)
+    cv = T.company_view(t, date, day)
     prev = T.prev_date(t, date)
     parts = [
-        sec_header(t, date, day),
-        sec_top_bottom(t, day),
-        sec_movers(day, prev),
-        sec_disagreement(t, date, day),
-        sec_sectors(t, day),
-        sec_context(t, date, day),
-        sec_news_filings(t, date, day),
+        sec_header(t, date, day, cv),
+        sec_changes(t, day, prev),  # the daily alert first
+        sec_board(t, day, prev),
+        sec_disagreement(t, day),
+        sec_companies(t, cv),
+        sec_context(t, date, cv),
+        sec_news_filings(t, date, day, cv),
         sec_footer(t),
     ]
     return date, "\n\n".join(parts) + "\n"
@@ -312,19 +336,25 @@ def render_report(t: dict, date: str | None = None) -> tuple[str, str]:
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--date", help="YYYY-MM-DD (default: latest ranking date)")
-    ap.add_argument("--source", choices=list(T.SCORE_PATHS), help="mock or real (default: tables.SOURCE)")
+    ap.add_argument("--date", help="YYYY-MM-DD (default: latest scoring date)")
+    ap.add_argument("--source", choices=list(T.SCORE_PATHS), help=f"mock or real (default: {T.SOURCE})")
     ap.add_argument("--stdout", action="store_true")
     args = ap.parse_args()
 
     t = T.load_tables(args.source)
     date, md = render_report(t, args.date)
+    if args.date and date != args.date:
+        print(f"no scores on {args.date}; using the latest scoring date before it, {date}")
     if args.stdout:
         print(md)
         return
     out_dir = T.reports_dir(t)  # reports/mock/ for mock scores (gitignored), reports/ for real ones
     out_dir.mkdir(parents=True, exist_ok=True)
     path = out_dir / f"{date}.md"
+    # a re-run that changes nothing but the 'generated' time leaves the file alone (no churn commits)
+    if path.exists() and GENERATED.sub("", path.read_text(encoding="utf-8")) == GENERATED.sub("", md):
+        print(f"unchanged {path}")
+        return
     path.write_text(md, encoding="utf-8")
     print(f"wrote {path}")
 
