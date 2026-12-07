@@ -36,8 +36,9 @@ def _norm(tok: str) -> str:
     return tok.replace(",", "").replace(" ", "").lstrip("+")
 
 
-def audit(rec: dict) -> dict:
-    user, p = rec["user"], rec["parsed"]
+def unknown_numbers(texts: list[tuple[str, str]], user: str) -> list[str]:
+    """Numbers in the output that are not in the prompt, allowing sign changes, the model's rounding,
+    small integers (scores, counts) and years. Shared with the case against (src/agents/bear_case.py)."""
     prompt_nums = {_norm(m.group(0)) for m in NUM.finditer(user)}
     prompt_vals = []  # absolute values: "fell 3.3%" restates "-3.3%"
     for t in prompt_nums:
@@ -46,7 +47,7 @@ def audit(rec: dict) -> dict:
         except ValueError:
             pass
     bad_nums = []
-    for field, text in _texts(p):
+    for field, text in texts:
         for m in NUM.finditer(text):
             tok = _norm(m.group(0))
             core = re.sub(r"[%BMKTx]", "", tok)
@@ -62,6 +63,12 @@ def audit(rec: dict) -> dict:
             if tok in prompt_nums or any(abs(abs(v) - x) <= 0.5 * 10 ** -dec + 1e-9 for x in prompt_vals):
                 continue
             bad_nums.append(f"{field}: {m.group(0).strip()}")
+    return bad_nums
+
+
+def audit(rec: dict) -> dict:
+    user, p = rec["user"], rec["parsed"]
+    bad_nums = unknown_numbers(_texts(p), user)
     cards_text = user[user.find("Principle cards"):]
     bad_quotes = [f"{f}: {q[:60]}" for f, t in _texts(p) for q in QUOTE.findall(t)
                   if q.strip() not in cards_text and q.strip() not in user]
