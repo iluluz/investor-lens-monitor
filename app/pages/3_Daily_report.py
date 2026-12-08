@@ -17,6 +17,8 @@ saved = {f.stem for f in rdir.glob("*.md") if re.fullmatch(r"\d{4}-\d{2}-\d{2}",
 dates = sorted(saved | set(T.score_dates(t)), reverse=True)  # saved reports AND every scoring date
 choice = st.sidebar.selectbox("Report date", dates, index=0,
                               format_func=lambda d: T.date_label(t, d) + (" (saved)" if d in saved else ""))
+if note := T.dates_note(t):
+    st.sidebar.caption(note)
 rerender = st.sidebar.toggle("Re-render from current data", value=False,
                              help="Show the report built from the data now on disk instead of the saved file.")
 

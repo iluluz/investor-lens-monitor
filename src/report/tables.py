@@ -518,6 +518,21 @@ def date_modes(t: dict) -> dict:
     return sc.groupby("date")["mode"].agg(lambda m: "live" if (m == "live").any() else str(m.iloc[0])).to_dict()
 
 
+def dates_note(t: dict) -> str:
+    """One line under a date picker: why the scoring dates are not continuous (daily live run vs a sparse backtest)."""
+    modes = date_modes(t)
+    live = sorted(d for d, m in modes.items() if m == "live")
+    bt = sorted(d for d, m in modes.items() if m == "backtest")
+    parts = []
+    if live:
+        parts.append(f"Daily scoring started on {live[0]}: one date per trading day since then.")
+    if bt:
+        gaps = {(pd.Timestamp(b) - pd.Timestamp(a)).days for a, b in zip(bt, bt[1:])}
+        every = f", every {gaps.pop() // 7} weeks" if len(gaps) == 1 and next(iter(gaps)) % 7 == 0 else ""
+        parts.append(f"Earlier dates are a backtest: {len(bt)} dates from {bt[0]} to {bt[-1]}{every}.")
+    return " ".join(parts)
+
+
 def date_label(t: dict, d: str) -> str:
     mode = date_modes(t).get(d)
     return d if mode in (None, "live") else f"{d} ({mode})"
