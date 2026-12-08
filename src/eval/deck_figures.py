@@ -45,7 +45,7 @@ def ic():
     ax.set_xlim(-0.2, 0.38)
     ax.set_xlabel("IC with the next 4 weeks' excess return (within sector)")
     ax.grid(axis="x", color="#eeeeee"); ax.set_axisbelow(True)
-    _finish(fig, ax, "ic_within_sector.png", "Claude's judgement nearly doubles the formula's signal",
+    _finish(fig, ax, "ic_within_sector.png", "Claude's judgement lifts the signal from 0.11 to about 0.20",
             "5 dates, Jul to Oct 2026, 24 stocks, mean of 3 runs. Grey: reference signals. Not significant (t 1.3 to 1.5).")
 
 
