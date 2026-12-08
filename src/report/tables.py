@@ -16,6 +16,7 @@ import json
 import os
 import re
 from pathlib import Path
+from urllib.parse import urlparse
 
 import pandas as pd
 
@@ -389,18 +390,56 @@ def _norm_doc(s) -> str:
     return re.sub(r"[\s_()（）\[\]]+", "_", s).strip("_").lower()
 
 
-def source_urls() -> dict:
-    """normalised source_doc -> source_url, from data/sources.csv (empty if no urls yet)."""
+NON_PUBLIC_HOSTS = ("pan.baidu.com", "yun.baidu.com")  # cloud-drive shares: a login page asking for a code
+NO_PUBLIC_LINK = "(no public link)"
+
+
+def is_public_url(url) -> bool:
+    """A source link a viewer can open: http(s), not a Baidu cloud share, no extraction code (pwd=)."""
+    if not isinstance(url, str) or not url.startswith("http"):
+        return False
+    host = (urlparse(url).hostname or "").lower()
+    if any(host == h or host.endswith("." + h) for h in NON_PUBLIC_HOSTS):
+        return False
+    return "pwd=" not in url.lower()
+
+
+def public_url(url) -> str:
+    return url if is_public_url(url) else ""
+
+
+def source_index() -> dict:
+    """normalised source_doc -> {title, url (public only, else ''), has_link (any http url on file)} from data/sources.csv.
+
+    When a document's own url is not public, another row for the same document (same normalised file
+    name or same title) with a public url is used instead.
+    """
     if not SOURCES_CSV.exists():
         return {}
     try:
         df = pd.read_csv(SOURCES_CSV, encoding="utf-8-sig", dtype=str).fillna("")
         if "source_url" not in df.columns or "file" not in df.columns:
             return {}
-        return {_norm_doc(f): u for f, u in zip(df["file"], df["source_url"]) if u.startswith("http")}
+        if "title" not in df.columns:
+            df["title"] = ""
+        df["nkey"] = df["file"].map(_norm_doc)
+        df["ntitle"] = df["title"].map(_norm_doc)
+        df["public"] = df["source_url"].map(public_url)
+        alt_by_key = df[df["public"] != ""].groupby("nkey")["public"].first().to_dict()
+        alt_by_title = df[(df["public"] != "") & (df["ntitle"] != "")].groupby("ntitle")["public"].first().to_dict()
+        out = {}
+        for r in df.itertuples(index=False):
+            url = r.public or alt_by_key.get(r.nkey, "") or alt_by_title.get(r.ntitle, "")
+            out[r.nkey] = {"title": r.title or r.file, "url": url, "has_link": r.source_url.startswith("http")}
+        return out
     except Exception as exc:  # noqa: BLE001
         print(f"[tables] could not read sources.csv: {exc}")
         return {}
+
+
+def source_urls() -> dict:
+    """normalised source_doc -> public source_url, from data/sources.csv (non-public links left out)."""
+    return {k: v["url"] for k, v in source_index().items() if v["url"]}
 
 
 def load_cards() -> dict:
@@ -411,19 +450,24 @@ def load_cards() -> dict:
     (src/agents/kb_stub.py) when present.
     """
     cards: dict = {}
-    urls = source_urls()
+    index = source_index()
     try:
         import yaml
 
         for f in sorted(CARDS_DIR.glob("*.yaml")):
             for c in yaml.safe_load(f.read_text(encoding="utf-8")) or []:
                 if isinstance(c, dict) and c.get("card_id"):
+                    s = index.get(_norm_doc(c.get("source_doc", "")))
+                    url = s["url"] if s else ""
+                    label = c.get("source", "")
+                    if s and not url and s["has_link"]:  # only a non-public link on file (e.g. a Baidu share)
+                        label = f"{s['title'] or label} {NO_PUBLIC_LINK}"
                     cards[c["card_id"]] = {
                         "person": c.get("person", ""), "principle": c.get("principle", ""),
                         "quote": c.get("quote", ""), "source": c.get("source", ""),
                         "lens": c.get("lens", []), "date": str(c.get("date", "")),
-                        "explanation": c.get("explanation", ""),
-                        "url": urls.get(_norm_doc(c.get("source_doc", "")), ""),
+                        "explanation": c.get("explanation", ""), "when_to_use": c.get("when_to_use", ""),
+                        "url": url, "source_label": label,
                     }
     except Exception as exc:  # noqa: BLE001
         print(f"[tables] could not read cards: {exc}")
@@ -434,10 +478,26 @@ def load_cards() -> dict:
             for cid, text in rows:
                 cards.setdefault(cid, {"person": INVESTOR_NAMES.get(inv, inv), "principle": text,
                                        "quote": "", "source": "placeholder principle (kb_stub)",
-                                       "lens": [inv], "date": "", "explanation": "", "url": ""})
+                                       "lens": [inv], "date": "", "explanation": "", "url": "",
+                                       "source_label": "placeholder principle (kb_stub)"})
     except Exception:  # noqa: BLE001 - stub not merged yet
         pass
     return cards
+
+
+def card_source_md(card: dict) -> str:
+    """The source of one card as markdown: a link when it has a public url, else its label as text
+    (a source whose only link is not public reads '<title> (no public link)')."""
+    return md_link(card.get("source_label") or card.get("source") or "source", card.get("url"))
+
+
+def card_link_fields(cid, url, source_id, cards: dict) -> tuple[str, str]:
+    """(url, source_id) for a knowledge-base chunk: from the card registry when the id is known
+    (public links only), else the chunk's own url if it is public."""
+    c = cards.get(cid)
+    if c:
+        return c.get("url", ""), c.get("source_label") or c.get("source") or source_id
+    return public_url(url), source_id
 
 
 # ---------------------------------------------------------------------------
@@ -678,7 +738,6 @@ def first_sentence(text, limit: int = 180) -> str:
     return s if len(s) <= limit else s[: limit - 1].rstrip() + "…"
 
 
-_WORD = re.compile(r"[a-z]{3,}|[一-鿿]")
 _PERSON = {"buffett": "巴菲特", "munger": "芒格", "duan": "段永平"}
 _BUFFETT_AUTHOR = {"巴菲特", "buffett", "warren buffett"}
 _ISO_DATE = re.compile(r"\d{4}-\d{2}-\d{2}$")
@@ -697,25 +756,64 @@ def card_allowed(person, date, before_date: str | None) -> bool:
     return bool(_ISO_DATE.match(d)) and d <= limit
 
 
-def keyword_cards(cards: dict, investor: str, query: str, k: int = 5, before_date: str | None = None) -> list[dict]:
-    """Offline fallback when the vector DB isn't built locally: keyword overlap over the cards.
+_EN_WORD = re.compile(r"[a-z]{3,}")
+_CJK_RUN = re.compile(r"[一-鿿]{2,}")
+_STOP = set("the and for are was were what which who whom whose does did has have had this that these those with from "
+            "about into over under than then there their they them you your our out not but can could would should "
+            "say says said lens lenses investor investors card cards principle principles".split())
+# Most cards are written in Chinese: an English query also searches the Chinese term the cards use.
+_GLOSSARY = {
+    "circle of competence": "能力圈", "competence": "能力圈", "moat": "护城河", "moats": "护城河",
+    "margin of safety": "安全边际", "intrinsic value": "内在价值", "management": "管理层", "culture": "企业文化",
+    "benfen": "本分", "integrity": "诚信", "honesty": "诚信", "incentive": "激励", "incentives": "激励",
+    "valuation": "估值", "price": "价格", "risk": "风险", "debt": "负债", "leverage": "杠杆",
+    "buyback": "回购", "buybacks": "回购", "dividend": "分红", "capital allocation": "资本配置",
+    "pricing power": "定价权", "competition": "竞争", "competitor": "竞争", "long term": "长期",
+    "understand": "看懂", "simple": "简单", "brand": "品牌", "users": "用户", "customer": "客户",
+    "owner earnings": "所有者收益", "float": "浮存金", "insurance": "保险", "bank": "银行",
+    "technology": "技术", "mistake": "错误", "mistakes": "错误", "patience": "耐心", "compounding": "复利",
+    "retained earnings": "留存收益", "free cash flow": "自由现金流", "return on capital": "资本回报",
+    "inversion": "逆向", "invert": "逆向", "envy": "嫉妒", "leadership": "管理层", "ceo": "管理层",
+}
 
+
+def _query_terms(query: str) -> tuple[set, list]:
+    """(English words without stop words, Chinese phrases incl. glossary translations of the English terms)."""
+    q = str(query).lower()
+    words = {w for w in _EN_WORD.findall(q) if w not in _STOP}
+    phrases = _CJK_RUN.findall(q)
+    phrases += [zh for en, zh in _GLOSSARY.items() if re.search(rf"\b{re.escape(en)}\b", q)]
+    return words, list(dict.fromkeys(phrases))
+
+
+def keyword_cards(cards: dict, investor: str, query: str, k: int = 5, before_date: str | None = None) -> list[dict]:
+    """Offline fallback when the vector DB isn't built locally: keyword match over the cards.
+
+    Score: English words in common (stop words left out) + 3 per Chinese phrase found in the card
+    (the query's own Chinese, or the glossary term for an English one; else 1 per matching two-character piece).
+    Like Jack's retrieval, the lens's own investor's cards come first (by score), then other cards tagged
+    for the lens fill up.
     before_date is the scoring date; the Buffett cutoff is applied per card author (card_allowed).
     """
-    q = set(_WORD.findall(query.lower()))
+    words, phrases = _query_terms(query)
     person = _PERSON.get(investor, investor)
     hits = []
     for cid, c in cards.items():
         lens = c.get("lens") or []
-        if investor not in lens and c.get("person") not in (person, INVESTOR_NAMES.get(investor)):
+        own = c.get("person") in (person, INVESTOR_NAMES.get(investor))
+        if investor not in lens and not own:
             continue
         if not card_allowed(c.get("person"), c.get("date"), before_date):
             continue
-        text = " ".join(str(c.get(f, "")) for f in ("principle", "quote", "explanation")).lower()
-        score = len(q & set(_WORD.findall(text)))
+        text = " ".join(str(c.get(f, "")) for f in ("principle", "quote", "explanation", "when_to_use")).lower()
+        score = len(words & set(_EN_WORD.findall(text)))
+        for p in phrases:
+            score += 3 if p in text else sum(1 for i in range(len(p) - 1) if p[i:i + 2] in text)
         if score:
-            hits.append((score, cid, c))
-    hits.sort(key=lambda h: (-h[0], h[1]))
-    return [{"id": cid, "investor": investor, "source_id": c.get("source", ""), "date": c.get("date", ""),
-             "type": "card", "url": c.get("url", ""), "text": (c.get("quote") or "") + " | " + c.get("principle", "")}
+            hits.append((score, not own, cid, c))
+    hits.sort(key=lambda h: (h[1], -h[0], h[2]))  # own investor's cards first, then by score, then id
+    hits = [(s, cid, c) for s, _, cid, c in hits]
+    return [{"id": cid, "investor": investor, "source_id": c.get("source_label") or c.get("source", ""),
+             "date": c.get("date", ""), "type": "card", "url": public_url(c.get("url", "")),
+             "text": (c.get("quote") or "") + " | " + c.get("principle", "")}
             for _, cid, c in hits[:k]]

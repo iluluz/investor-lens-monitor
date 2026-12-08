@@ -27,7 +27,7 @@ def card_md(cid: str) -> str:
     c = kb.get(cid)
     if not c:
         return f"`{cid}`"
-    src = T.md_link(c.get("source") or "source", c.get("url"))
+    src = T.card_source_md(c)  # a public link, or the source title + "(no public link)"
     quote = f" “{T.md_escape(c['quote'])}”" if c.get("quote") else ""
     return f"`{cid}` {T.md_escape(c.get('principle', ''))}{quote} · *{src}*"
 
