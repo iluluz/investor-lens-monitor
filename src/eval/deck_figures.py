@@ -45,7 +45,7 @@ def ic():
     ax.set_xlim(-0.2, 0.38)
     ax.set_xlabel("IC with the next 4 weeks' excess return (within sector)")
     ax.grid(axis="x", color="#eeeeee"); ax.set_axisbelow(True)
-    _finish(fig, ax, "ic_within_sector.png", "Claude's judgement doubles the formula's signal",
+    _finish(fig, ax, "ic_within_sector.png", "Claude's judgement nearly doubles the formula's signal",
             "5 dates, Jul to Oct 2026, 24 stocks, mean of 3 runs. Grey: reference signals. Not significant (t 1.3 to 1.5).")
 
 
@@ -64,7 +64,7 @@ def tiers():
     ax.set_xticks(range(3), [f"{k} lens" for k in data])
     ax.axhline(0, color=TEXT2, lw=0.8)
     ax.set_ylim(-6, 6)
-    ax.set_ylabel("Mean 4-week excess return")
+    ax.set_ylabel("Mean 4-week return vs the 24-stock average")
     ax.legend(frameon=False, ncol=3, loc="upper center", bbox_to_anchor=(0.5, -0.1), fontsize=10)
     ax.grid(axis="y", color="#eeeeee"); ax.set_axisbelow(True)
     _finish(fig, ax, "tier_returns.png", "Munger and Duan tiers are in order: fit > watch > no",

@@ -13,7 +13,7 @@ For: the team and the deck | From: lulu | 2026-12-08 (rescored with the news fix
 - **The knowledge base makes the scores more faithful to each framework, not more profitable.** Jack's separate tests (section 6) scored the same companies with and without the principle cards, in 2022-23 and 2025-26. In both periods the cards moved the scores in the framework's direction (lower moat for commodity businesses, more "too hard" vetoes), and the model's stated use of each card matched its scores. The return signal did not change in either period.
 - **The output can be trusted operationally:**
   - every result is checked against its inputs: 0 invented card ids, 0 misquoted principles;
-  - scoring with 3 runs keeps tier changes to about 1 a week.
+  - scoring with 3 runs and a 0.25 buffer keeps tier changes to about 0.6 a week (simulated).
 
 ## Setup
 
@@ -59,7 +59,7 @@ For: the team and the deck | From: lulu | 2026-12-08 (rescored with the news fix
 
 ## 2. Tiers and returns
 
-Mean 4-week excess return by tier. Tiers are recomputed date by date with the 0.25 change buffer; n = company-dates.
+Mean 4-week excess return by tier, against the average of all 24 stocks (not within sector). Tiers are recomputed date by date with the 0.25 change buffer; n = company-dates.
 
 | Lens | Fits the framework | Worth watching | Does not fit |
 |---|---|---|---|
