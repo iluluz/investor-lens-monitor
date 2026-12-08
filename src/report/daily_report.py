@@ -138,9 +138,11 @@ MAX_CARDS = 5  # the lens's own cards come first in the export, then the subscor
 
 
 def _evidence(row, cards: dict) -> str:
-    """' · cards: ... · data: ...' for one lens: the principle cards and data fields the score cited."""
+    """' · cards: ... · data: ...' for one lens: the principle cards and data fields the score cited.
+    A card id links to its source only when that source has a public url (load_cards drops Baidu shares)."""
     ids, fields = T.as_list(row.get("cited_chunk_ids")), T.as_list(row.get("cited_data_fields"))
-    linked = [f"[`{c}`]({cards[c]['url']})" if cards.get(c, {}).get("url") else f"`{c}`" for c in ids[:MAX_CARDS]]
+    linked = [f"[`{c}`]({cards[c]['url']})" if T.is_public_url(cards.get(c, {}).get("url")) else f"`{c}`"
+              for c in ids[:MAX_CARDS]]
     more = f" and {len(ids) - MAX_CARDS} more" if len(ids) > MAX_CARDS else ""
     out = f" · cards: {', '.join(linked) + more or 'none'}"
     return out + (f" · data: {', '.join(f'`{f}`' for f in fields)}" if fields else "")
@@ -165,8 +167,15 @@ def sec_disagreement(t, day) -> str:
     if not tickers:
         return "\n".join(lines + ["None: no company is Fit for one lens and No for another today."])
     cards = T.load_cards()
+    unlinked: set = set()  # sources of the shown cards that have no public link
     for tk in tickers:
         g = day[day["ticker"] == tk].set_index("investor")
+        for i in INV:
+            if i in g.index:
+                for cid in T.as_list(g.loc[i].get("cited_chunk_ids"))[:MAX_CARDS]:
+                    label = cards.get(cid, {}).get("source_label", "")
+                    if label.endswith(T.NO_PUBLIC_LINK):
+                        unlinked.add(label)
         fit = [T.LENS_SHORT[i] for i in INV if i in g.index and g.loc[i, "tier"] == "fit"]
         no = [T.LENS_SHORT[i] for i in INV if i in g.index and g.loc[i, "tier"] == "no"]
         sector = g["sector"].iloc[0]
@@ -180,6 +189,8 @@ def sec_disagreement(t, day) -> str:
             lines.append(f"- {T.LENS_LABEL[i]}: **{T.TIER_LABEL.get(r['tier'], r['tier'])}**, "
                          f"{_score_or_veto(r.get('score'), scale)}. {reason}{_vetoes(r)}{_evidence(r, cards)}")
         lines.append("")
+    if unlinked:
+        lines.append(f"_Card ids without a link come from: {T.md_escape('; '.join(sorted(unlinked)))}._")
     return "\n".join(lines).rstrip()
 
 

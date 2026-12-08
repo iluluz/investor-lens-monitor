@@ -144,6 +144,9 @@ def search_kb(investor: str, query: str, k: int = 5) -> str:
             chunks, used = T.keyword_cards(cards(), investor, query, k, latest), "keyword search over cards"
     out = [{key: (c.get(key) if isinstance(c, dict) else getattr(c, key, None))
             for key in ("id", "investor", "source_id", "date", "type", "url", "text")} for c in chunks or []]
+    registry = cards()
+    for c in out:  # public links only, whichever retrieval path answered (no Baidu shares / extraction codes)
+        c["url"], c["source_id"] = T.card_link_fields(c.get("id"), c.get("url"), c.get("source_id"), registry)
     if not out:
         return f"No matching principles found ({used})."
     return json.dumps({"retrieval": used, "chunks": out}, ensure_ascii=False, default=str)[:12000]

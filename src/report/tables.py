@@ -16,6 +16,7 @@ import json
 import os
 import re
 from pathlib import Path
+from urllib.parse import urlparse
 
 import pandas as pd
 
@@ -389,18 +390,56 @@ def _norm_doc(s) -> str:
     return re.sub(r"[\s_()（）\[\]]+", "_", s).strip("_").lower()
 
 
-def source_urls() -> dict:
-    """normalised source_doc -> source_url, from data/sources.csv (empty if no urls yet)."""
+NON_PUBLIC_HOSTS = ("pan.baidu.com", "yun.baidu.com")  # cloud-drive shares: a login page asking for a code
+NO_PUBLIC_LINK = "(no public link)"
+
+
+def is_public_url(url) -> bool:
+    """A source link a viewer can open: http(s), not a Baidu cloud share, no extraction code (pwd=)."""
+    if not isinstance(url, str) or not url.startswith("http"):
+        return False
+    host = (urlparse(url).hostname or "").lower()
+    if any(host == h or host.endswith("." + h) for h in NON_PUBLIC_HOSTS):
+        return False
+    return "pwd=" not in url.lower()
+
+
+def public_url(url) -> str:
+    return url if is_public_url(url) else ""
+
+
+def source_index() -> dict:
+    """normalised source_doc -> {title, url (public only, else ''), has_link (any http url on file)} from data/sources.csv.
+
+    When a document's own url is not public, another row for the same document (same normalised file
+    name or same title) with a public url is used instead.
+    """
     if not SOURCES_CSV.exists():
         return {}
     try:
         df = pd.read_csv(SOURCES_CSV, encoding="utf-8-sig", dtype=str).fillna("")
         if "source_url" not in df.columns or "file" not in df.columns:
             return {}
-        return {_norm_doc(f): u for f, u in zip(df["file"], df["source_url"]) if u.startswith("http")}
+        if "title" not in df.columns:
+            df["title"] = ""
+        df["nkey"] = df["file"].map(_norm_doc)
+        df["ntitle"] = df["title"].map(_norm_doc)
+        df["public"] = df["source_url"].map(public_url)
+        alt_by_key = df[df["public"] != ""].groupby("nkey")["public"].first().to_dict()
+        alt_by_title = df[(df["public"] != "") & (df["ntitle"] != "")].groupby("ntitle")["public"].first().to_dict()
+        out = {}
+        for r in df.itertuples(index=False):
+            url = r.public or alt_by_key.get(r.nkey, "") or alt_by_title.get(r.ntitle, "")
+            out[r.nkey] = {"title": r.title or r.file, "url": url, "has_link": r.source_url.startswith("http")}
+        return out
     except Exception as exc:  # noqa: BLE001
         print(f"[tables] could not read sources.csv: {exc}")
         return {}
+
+
+def source_urls() -> dict:
+    """normalised source_doc -> public source_url, from data/sources.csv (non-public links left out)."""
+    return {k: v["url"] for k, v in source_index().items() if v["url"]}
 
 
 def load_cards() -> dict:
@@ -411,19 +450,24 @@ def load_cards() -> dict:
     (src/agents/kb_stub.py) when present.
     """
     cards: dict = {}
-    urls = source_urls()
+    index = source_index()
     try:
         import yaml
 
         for f in sorted(CARDS_DIR.glob("*.yaml")):
             for c in yaml.safe_load(f.read_text(encoding="utf-8")) or []:
                 if isinstance(c, dict) and c.get("card_id"):
+                    s = index.get(_norm_doc(c.get("source_doc", "")))
+                    url = s["url"] if s else ""
+                    label = c.get("source", "")
+                    if s and not url and s["has_link"]:  # only a non-public link on file (e.g. a Baidu share)
+                        label = f"{s['title'] or label} {NO_PUBLIC_LINK}"
                     cards[c["card_id"]] = {
                         "person": c.get("person", ""), "principle": c.get("principle", ""),
                         "quote": c.get("quote", ""), "source": c.get("source", ""),
                         "lens": c.get("lens", []), "date": str(c.get("date", "")),
                         "explanation": c.get("explanation", ""),
-                        "url": urls.get(_norm_doc(c.get("source_doc", "")), ""),
+                        "url": url, "source_label": label,
                     }
     except Exception as exc:  # noqa: BLE001
         print(f"[tables] could not read cards: {exc}")
@@ -434,10 +478,26 @@ def load_cards() -> dict:
             for cid, text in rows:
                 cards.setdefault(cid, {"person": INVESTOR_NAMES.get(inv, inv), "principle": text,
                                        "quote": "", "source": "placeholder principle (kb_stub)",
-                                       "lens": [inv], "date": "", "explanation": "", "url": ""})
+                                       "lens": [inv], "date": "", "explanation": "", "url": "",
+                                       "source_label": "placeholder principle (kb_stub)"})
     except Exception:  # noqa: BLE001 - stub not merged yet
         pass
     return cards
+
+
+def card_source_md(card: dict) -> str:
+    """The source of one card as markdown: a link when it has a public url, else its label as text
+    (a source whose only link is not public reads '<title> (no public link)')."""
+    return md_link(card.get("source_label") or card.get("source") or "source", card.get("url"))
+
+
+def card_link_fields(cid, url, source_id, cards: dict) -> tuple[str, str]:
+    """(url, source_id) for a knowledge-base chunk: from the card registry when the id is known
+    (public links only), else the chunk's own url if it is public."""
+    c = cards.get(cid)
+    if c:
+        return c.get("url", ""), c.get("source_label") or c.get("source") or source_id
+    return public_url(url), source_id
 
 
 # ---------------------------------------------------------------------------
@@ -716,6 +776,7 @@ def keyword_cards(cards: dict, investor: str, query: str, k: int = 5, before_dat
         if score:
             hits.append((score, cid, c))
     hits.sort(key=lambda h: (-h[0], h[1]))
-    return [{"id": cid, "investor": investor, "source_id": c.get("source", ""), "date": c.get("date", ""),
-             "type": "card", "url": c.get("url", ""), "text": (c.get("quote") or "") + " | " + c.get("principle", "")}
+    return [{"id": cid, "investor": investor, "source_id": c.get("source_label") or c.get("source", ""),
+             "date": c.get("date", ""), "type": "card", "url": public_url(c.get("url", "")),
+             "text": (c.get("quote") or "") + " | " + c.get("principle", "")}
             for _, cid, c in hits[:k]]
