@@ -84,7 +84,10 @@ def cards() -> dict:
 
 def date_picker(t: dict, key: str = "date") -> str:
     dates = list(reversed(T.score_dates(t)))  # newest first
-    return st.sidebar.selectbox("Scoring date", dates, index=0, key=key, format_func=lambda d: T.date_label(t, d))
+    choice = st.sidebar.selectbox("Scoring date", dates, index=0, key=key, format_func=lambda d: T.date_label(t, d))
+    if note := T.dates_note(t):
+        st.sidebar.caption(note)
+    return choice
 
 
 def refresh_button() -> None:
