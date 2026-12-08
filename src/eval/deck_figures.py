@@ -31,7 +31,7 @@ def _finish(fig, ax, name, title, sub):
 
 
 def ic():
-    rows = [("Munger lens", 0.23, BLUE), ("Duan lens", 0.22, BLUE), ("Buffett lens", 0.19, BLUE),
+    rows = [("Munger lens", 0.21, BLUE), ("Duan lens", 0.20, BLUE), ("Buffett lens", 0.18, BLUE),
             ("Formula only (no Claude judgement)", 0.11, GRAY), ("Low volatility, 60 days", 0.31, LIGHT),
             ("Momentum, 12-1 months", -0.10, LIGHT)]
     fig, ax = plt.subplots(figsize=(8, 4.2))
@@ -46,12 +46,12 @@ def ic():
     ax.set_xlabel("IC with the next 4 weeks' excess return (within sector)")
     ax.grid(axis="x", color="#eeeeee"); ax.set_axisbelow(True)
     _finish(fig, ax, "ic_within_sector.png", "Claude's judgement doubles the formula's signal",
-            "5 dates, Jul to Oct 2026, 24 stocks, mean of 3 runs. Grey: reference signals. Not significant (t 1.2 to 1.5).")
+            "5 dates, Jul to Oct 2026, 24 stocks, mean of 3 runs. Grey: reference signals. Not significant (t 1.3 to 1.5).")
 
 
 def tiers():
-    data = {"Munger": [3.6, 1.9, -3.3], "Duan": [3.8, 2.5, -4.1], "Buffett": [-1.1, 3.0, -1.4]}
-    n = {"Munger": [20, 50, 50], "Duan": [15, 57, 48], "Buffett": [5, 39, 76]}
+    data = {"Munger": [3.7, 2.0, -3.3], "Duan": [2.7, 2.4, -4.2], "Buffett": [1.1, 2.8, -1.4]}
+    n = {"Munger": [13, 57, 50], "Duan": [18, 57, 45], "Buffett": [8, 36, 76]}
     fig, ax = plt.subplots(figsize=(8, 4.2))
     w = 0.26
     for k, (tier, col) in enumerate(TIER.items()):
@@ -68,7 +68,7 @@ def tiers():
     ax.legend(frameon=False, ncol=3, loc="upper center", bbox_to_anchor=(0.5, -0.1), fontsize=10)
     ax.grid(axis="y", color="#eeeeee"); ax.set_axisbelow(True)
     _finish(fig, ax, "tier_returns.png", "Munger and Duan tiers are in order: fit > watch > no",
-            "Buffett puts 30% on valuation, which has no 4-week signal; its fit tier has only 5 cases.")
+            "Buffett puts 30% on valuation, which has no 4-week signal; its fit tier has only 8 cases.")
 
 
 def cards():

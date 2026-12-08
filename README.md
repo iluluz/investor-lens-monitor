@@ -43,7 +43,7 @@ raw-text passages (outside git) ─────> raw index (bge-m3) ───> r
    | Financial quality | Code |
    | Valuation | Code |
 
-   - Claude reads five things for each company: a profile (revenue mix), five years of financials, a management record, recent 8-K events and news headlines, and the retrieved cards.
+   - Claude reads five things for each company: a profile (revenue mix), five years of financials, a management record, recent events (8-K filings, late-filing notices with the company's stated reason, and news headlines; governance and legal headlines stay for 30 days), and the retrieved cards.
    - Each lens weights the subscores its own way and applies its investor's rules. For example, Munger rules out a company outside the circle of competence, and Duan rules out a culture that does not fit *benfen* (本分).
    - Each company is scored 3 times and the subscores are averaged.
 4. **Tiers** (`src/agents/tiers.py`):
@@ -65,7 +65,7 @@ Three workflows run every weekday, one after another. They share one concurrency
 |---|---|---|
 | `ingest-structured` | 17:35 ET | SEC filings and fundamentals, Treasury, FX, EIA, 13F |
 | `daily-market` | 17:45 ET | Tiingo prices and Finnhub news for the last 5 days; the daily report |
-| `daily-score` | After `daily-market` | Builds the card index, scores the latest price date, then writes the tiers, `scores` table, audit and report, and commits them |
+| `daily-score` | After `daily-market`, and on its own at 18:30 ET as a safety net | Builds the card index, scores the latest price date, then writes the tiers, `scores` table, audit and report, and commits them. Its own scheduled run fetches the data first, in case the other two did not run |
 
 Each workflow also has a backup run two hours later. When `daily-score` finds the date already scored, it stops before calling the model, so the backup run costs nothing. Scoring costs about $0.18 a day (`claude-haiku-5-5`, 24 companies × 3 runs).
 
@@ -103,13 +103,13 @@ The test: 5 dates, 4 weeks apart (July to October 2026, after the model's traini
 
 | Lens | Rank correlation with the next 4 weeks' return, within sector | Formula alone (no Claude judgement) |
 |---|---|---|
-| Munger | 0.23 | 0.11 |
-| Duan | 0.22 | 0.12 |
-| Buffett | 0.19 | 0.11 |
+| Munger | 0.21 | 0.11 |
+| Duan | 0.20 | 0.12 |
+| Buffett | 0.18 | 0.11 |
 
 - **Where the signal comes from.** Claude's judgement roughly doubles the formula's signal. It comes from the risk, moat and management subscores.
 - **What it means.** The scores lean towards steady, high-quality companies, so much of the signal overlaps with plain low volatility. With 5 periods (t < 2 within sector), this is directional evidence, not proof of excess returns.
-- **Style.** The Buffett and Munger lenses rank their investors' actual 13F holdings well (AUC 0.66 and 0.74).
+- **Style.** The Buffett and Munger lenses rank their investors' actual 13F holdings well (AUC 0.67 and 0.77).
 - **Limitation.** The three lenses still rank companies in a similar order.
 - **Reliability.** Scoring the same input 3 times gives lens scores within 0.3. An automatic audit checks every result: 0 invented card ids and 0 misquoted principles.
 
@@ -145,7 +145,7 @@ Three safeguards keep this honest:
 - **Checkable citations.** Each raw passage is shown to Claude with an id (`rw-` plus a hash of its chunk id) and its source and date. The audit checks that every id Claude cites was in its input, and that quotes appear word for word.
 - **Versioned.** The stored `kb_version` covers both parts: the card files' hash plus a fingerprint of the raw-chunk ids (e.g. `kb-2026-12-06-f932a330+raw32761-…`). A change to either gives a new version.
 
-**In practice the fallback rarely fires.** In all 6 scored dates (24 companies × 4 subscores × 3 lenses each), the closest card was always within 0.52 (0.36 to 0.45 on 2026-12-04), so no raw passage was added. The raw text is a safety net for questions the cards do not cover.
+**In practice the fallback rarely fires.** In all 7 scored dates (24 companies × 4 subscores × 3 lenses each), the closest card was always within 0.52 (0.36 to 0.45 on 2026-12-04), so no raw passage was added. The raw text is a safety net for questions the cards do not cover.
 
 The full texts and the raw-text database never go into git. Locally, scoring needs the raw-text database at the path in `KB_CHROMA_DIR`, and checks it against the fingerprint in `src/agents/lens.py`; if it is missing or different, scoring stops. GitHub Actions never has it, so `daily-score` sets `KB_RAW_OPTIONAL=1`. It scores as long as every card is within 0.52 (the prompt is then exactly what the full route would send). If any slot would need a raw passage, the run stops with an error instead of quietly using cards only; that day is then scored on a machine with the database (`python -m src.run_daily`).
 

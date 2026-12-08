@@ -43,6 +43,7 @@ def main(backfill: bool = False) -> int:
     if http:
         job("cik_map", lambda: sec.cik_map(http))
         job("filings", lambda: sec.filings(http))
+        job("late_filing_texts", lambda: sec.late_filing_texts(http))
         job("events", sec.events_from_filings)
         job("fundamentals", lambda: sec.fundamentals(http))
         job("fundamentals_gapfill", sec.fundamentals_gapfill)

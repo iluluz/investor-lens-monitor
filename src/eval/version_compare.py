@@ -7,8 +7,10 @@ Versions
   L10 stub     the first agents (score -100..+100, blind, 17 placeholder principle cards)
   lens, no news  value_lens on Jack's knowledge base, mean of 3 runs, without recent events
                  (the results before news went live, kept in data/derived/eval/scores_nonews.parquet)
-  lens           value_lens on Jack's knowledge base, mean of 3 runs, with 8-K events and news
-                 headlines (the current version)
+  lens, news v1  the same, with 8-K events and the newest 10 headlines (before the 12-08 news fix,
+                 kept in data/derived/eval/scores_news_v1.parquet)
+  lens           the same, with events v2: governance headlines kept for 30 days and late-filing
+                 notices with their narrative (the current version)
 
 Return signal: Spearman IC vs 4-week forward excess return, all 24 and within sector.
 Style fit: do the companies each investor actually holds (latest 13F in the data, 2026-09-30) score
@@ -63,6 +65,8 @@ def main() -> None:
     lens3 = lens3[lens3["date"].isin(DATES) & lens3["kb_version"].str.startswith("kb-")].drop_duplicates(["ticker", "date"], keep="last")
     nonews = pd.read_parquet(DATA / "derived" / "eval" / "scores_nonews.parquet")
     nonews = nonews[nonews["date"].isin(DATES) & nonews["kb_version"].str.startswith("kb-")].drop_duplicates(["ticker", "date"], keep="last")
+    v1 = pd.read_parquet(DATA / "derived" / "eval" / "scores_news_v1.parquet")  # news before the 12-08 fix
+    v1 = v1[v1["date"].isin(DATES) & v1["kb_version"].str.startswith("kb-")].drop_duplicates(["ticker", "date"], keep="last")
     stub = pd.read_parquet(DATA / "derived" / "eval" / "scores_stub_backup.parquet")
     stub = stub[stub["date"].isin(DATES) & ~stub["abstained"].astype(bool)].drop_duplicates(["ticker", "date", "investor"], keep="last")
     code = pd.read_parquet(DATA / "derived" / "eval" / "code_scores_h2026w_jackrules.parquet")
@@ -72,6 +76,7 @@ def main() -> None:
         f[["ticker", "date", "investor", "score", "version"]],
         stub[["ticker", "date", "investor", "score"]].assign(version="L10 stub"),
         long(nonews, "lens, no news"),
+        long(v1, "lens, news v1"),
         long(lens3, "lens"),
     ], ignore_index=True)
     fwd = E.forward_returns(DATES, (4,))
@@ -84,7 +89,7 @@ def main() -> None:
         out.append({"version": v, "lens": i, "IC all 24": ic, "IC within sector": ics,
                     "style AUC (13F held)": auc(m, m.index.to_series().isin(HELD[i]))})
     rep = pd.DataFrame(out)
-    order = {"formula": 0, "L10 stub": 1, "lens, no news": 2, "lens": 3}
+    order = {"formula": 0, "L10 stub": 1, "lens, no news": 2, "lens, news v1": 3, "lens": 4}
     rep = rep.sort_values(["lens", "version"], key=lambda c: c.map(order) if c.name == "version" else c)
     pd.set_option("display.width", 200)
     print(rep.round(3).to_string(index=False))
@@ -97,7 +102,9 @@ def main() -> None:
         print(f"   {v:12} " + "  ".join(f"{a[0].upper()}-{b[0].upper()} {x:.2f}" for (a, b), x in pairs.items()))
     rep.to_parquet(DATA / "derived" / "eval" / "version_compare.parquet", index=False)
     names = {"formula": "formula only", "L10 stub": "first agents (placeholder cards)",
-             "lens, no news": "value_lens, no news (mean of 3 runs)", "lens": "value_lens with news (mean of 3 runs, live)"}
+             "lens, no news": "value_lens, no news (mean of 3 runs)",
+             "lens, news v1": "value_lens, news v1: newest 10 headlines (mean of 3 runs)",
+             "lens": "value_lens, news v2: + governance headlines, late-filing notices (mean of 3 runs, live)"}
     holder = {"buffett": "Berkshire Hathaway", "munger": "Berkshire Hathaway + Daily Journal", "duan": "H&H International"}
     csv = rep.assign(version=rep["version"].map(names), held_in_13f=rep["lens"].map(lambda i: " ".join(sorted(HELD[i]))),
                      holder_13f_2026_09_30=rep["lens"].map(holder))

@@ -318,7 +318,7 @@ def context(date: str) -> dict:
     inp, hist = VL.Inputs(), pd.read_parquet(VL.HIST)
     ins = pd.read_parquet(MG.INSIDERS) if MG.INSIDERS.exists() else None
     news = read("news")[["ticker", "date", "published_at", "headline", "publisher"]]
-    return {"inp": inp, "hist": hist, "fl": read("filings"), "ins": ins, "news": news,
+    return {"inp": inp, "hist": hist, "fl": read("filings"), "ft": read("filing_texts"), "ins": ins, "news": news,
             "code": VL.scores_at(date, inp, hist)}
 
 
@@ -332,7 +332,7 @@ def prepare(ticker: str, date: str, ctx: dict, features=None, seg=None) -> dict:
     cards = cards_for(row, date)
     data = "\n".join(x for x in render(row, blind=False).splitlines() if not x.startswith("Company:"))
     user = "\n\n".join([f"As-of date: {date}.", PR.render_profile(prof), data,
-                        mg, code_block(c), cards_block(cards), RE.render_events(ticker, date, ctx["news"], ctx["fl"]),
+                        mg, code_block(c), cards_block(cards), RE.render_events(ticker, date, ctx["news"], ctx["fl"], ctx.get("ft")),
                         "Produce the JSON."])
     key = hashlib.sha256(f"{model}\n{SYSTEM}\n{user}".encode()).hexdigest()[:24]
     base = {"ticker": ticker, "date": date, "model": model, "kb_version": kb_version(), "prompt_key": key}
