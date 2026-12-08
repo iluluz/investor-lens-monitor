@@ -5,8 +5,9 @@ python -m src.agents.export_scores
 Format: docs/scores_format_handover.md. One row per ticker x date x investor. The columns the app
 already reads keep their names (score is now 1.0 to 5.0); tier, tier change, vetoes and the six
 subscores are added. Only results built on the real knowledge base (kb_version "kb-...") are exported.
-mode: "live" for daily runs, "backtest" for the sampled backtest dates (company names are shown in
-both, so neither is "blind").
+mode: "live" for daily runs from LIVE_START on, "backtest" for every earlier date: the sampled
+backtest dates and the daily backfill from 2026-10-26, scored afterwards with point-in-time inputs
+(company names are shown in both, so neither is "blind").
 """
 import json
 import shutil
@@ -19,6 +20,7 @@ from src.agents import tiers as T
 from src.common.config import DATA
 
 OUT = DATA / "market" / "scores.parquet"
+LIVE_START = "2026-12-04"  # first date scored by the daily run on the day itself
 BACKUP = DATA / "derived" / "eval" / "scores_stub_backup.parquet"  # the earlier stub-KB table, kept once
 NAMES = {"moat": "Moat", "management": "Management", "financials": "Financials", "valuation": "Valuation",
          "risk": "Risk", "understandability": "Understandability"}
@@ -64,7 +66,7 @@ def rows_for(r, tiers: pd.DataFrame, backtest: set, now: str) -> list[dict]:
             "missing_inputs": json.dumps(res.get("missing_inputs", []), ensure_ascii=False),
             "runs": int(r.runs) if pd.notna(getattr(r, "runs", None)) else 1,
             "score_spread": None if spread is None or pd.isna(spread) else float(spread),
-            "model": r.model, "mode": "backtest" if r.date in backtest else "live",
+            "model": r.model, "mode": "backtest" if r.date in backtest or r.date < LIVE_START else "live",
             "kb_version": r.kb_version, "prompt_key": r.prompt_key, "abstained": False,
             "source": "value_lens", "as_of": r.date, "ingested_at": now})
     return out
