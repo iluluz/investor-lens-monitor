@@ -4,6 +4,12 @@ on:
   workflow_run:               # after the PM group's prices + news run (and its backup run)
     workflows: [daily-market]
     types: [completed]
+  schedule:
+    # Safety net: GitHub sometimes drops scheduled runs (none of the 2026-12-07 ones fired). A scheduled
+    # run of this workflow first fetches SEC data, prices and news itself, then scores. When the date
+    # is already scored it stops before any model call, so the extra trigger costs nothing.
+    - cron: "30 23 * * 1-5"   # 18:30 EST / 19:30 EDT
+    - cron: "30 1 * * 2-6"    # 20:30 EST / 21:30 EDT, backup
   workflow_dispatch:
     inputs:
       date:
@@ -51,6 +57,20 @@ jobs:
           path: /home/runner/.cache/huggingface
           key: hf-bge-m3-v1
 
+      - name: Fetch data (scheduled safety-net runs only)
+        if: github.event_name == 'schedule'
+        continue-on-error: true   # a data source failing must not stop scoring on the data already in git
+        env:
+          EDGAR_IDENTITY: ${{ secrets.EDGAR_IDENTITY }}
+          EIA_API_KEY: ${{ secrets.EIA_API_KEY }}
+          TIINGO_API_KEY: ${{ secrets.TIINGO_API_KEY }}
+          FINNHUB_API_KEY: ${{ secrets.FINNHUB_API_KEY }}
+        run: |
+          pip install lxml
+          python -m src.ingest.run_all
+          python -m src.ingest.market prices --days 5
+          python -m src.ingest.market news --days 5
+
       - name: Build the principle-card index
         run: python kb_pipeline/build_cards_index.py
 
@@ -73,6 +93,7 @@ jobs:
           git add data/market/scores.parquet data/derived/value_lens/scores.parquet \
                   data/derived/insider_trades.parquet data/derived/segments.parquet
           if [ -d reports ]; then git add reports; fi
+          if [ "${{ github.event_name }}" = "schedule" ]; then git add data/market; fi   # data fetched by the safety-net run
           if git diff --cached --quiet; then echo "nothing new"; exit 0; fi
           git commit -m "scores: value_lens $(date -u +%F)"
           git pull --rebase

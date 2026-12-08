@@ -20,7 +20,9 @@ FILINGS_SINCE = "2024-01-01"
 # Dropped: 424B2/FWP/424B3 structured-note prospectuses (100k+ rows from JPM/GS/BAC, no signal).
 KEEP_FORMS = {"10-K", "10-K/A", "10-Q", "10-Q/A", "8-K", "8-K/A", "20-F", "20-F/A", "40-F", "40-F/A",
               "6-K", "4", "SC 13D", "SC 13D/A", "SC 13G", "SC 13G/A", "SCHEDULE 13D", "SCHEDULE 13D/A",
-              "SCHEDULE 13G", "SCHEDULE 13G/A", "DEF 14A", "S-1", "S-3", "S-3ASR", "144"}
+              "SCHEDULE 13G", "SCHEDULE 13G/A", "DEF 14A", "S-1", "S-3", "S-3ASR", "144",
+              # late-filing notices (Form 12b-25): a filed fact that a periodic report is delayed
+              "NT 10-K", "NT 10-K/A", "NT 10-Q", "NT 10-Q/A", "NT 20-F", "NT 20-F/A"}
 PERIODIC = {"10-K", "10-Q", "20-F", "40-F"}
 
 # canonical metric -> candidate (taxonomy, concept); consumers pick the first that exists
@@ -152,6 +154,39 @@ def filings(http: Http) -> dict:
             "source": "sec_submissions",
         }))
     res = append("filings", pd.concat(out, ignore_index=True)) if out else {"new_rows": 0}
+    res["errors"] = errors
+    return res
+
+
+def _nt_narrative(page: str) -> str:
+    """Part III (Narrative) of a Form 12b-25 late-filing notice: the company's own reason for the delay."""
+    import html as _html
+    import re as _re
+    txt = _re.sub(r"\s+", " ", _html.unescape(_re.sub(r"<[^>]+>", " ", page)))
+    m = _re.search(r"PART III\s*[-–—:]?\s*NARRATIVE", txt, _re.I)
+    if not m:
+        return ""
+    body = txt[m.end():]
+    body = _re.sub(r"^\s*State below in reasonable detail.*?prescribed time period\.?\s*", "", body, flags=_re.I)
+    end = _re.search(r"PART IV\b", body, _re.I)
+    return body[: end.start() if end else 4000].strip()[:4000]
+
+
+def late_filing_texts(http: Http) -> dict:
+    """The narrative of each late-filing notice (NT 10-Q / NT 10-K / NT 20-F) not fetched yet."""
+    f = read("filings")
+    nt = f[f["form"].astype(str).str.startswith("NT ")]
+    have = set(read("filing_texts")["accession"])
+    rows, errors = [], []
+    for r in nt[~nt["accession"].isin(have)].itertuples():
+        try:
+            text = _nt_narrative(http.get(r.url).text)
+        except Exception as e:  # noqa: BLE001  one notice failing must not stop the rest
+            errors.append(f"{r.ticker} {r.accession}: {e}")
+            continue
+        rows.append({"ticker": r.ticker, "accession": r.accession, "form": r.form, "date": r.date,
+                     "as_of": r.as_of, "text": text, "url": r.url, "source": "sec_nt_part_iii"})
+    res = append("filing_texts", pd.DataFrame(rows)) if rows else {"new_rows": 0}
     res["errors"] = errors
     return res
 

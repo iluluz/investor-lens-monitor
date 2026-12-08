@@ -1,6 +1,6 @@
 # Evaluation slides for the deck
 
-For: Christella and Ninon (deck), and whoever presents the evaluation | From: lulu | 2026-12-07
+For: Christella and Ninon (deck), and whoever presents the evaluation | From: lulu | 2026-12-08 (numbers after the 12-08 rescore)
 
 Four slides, about 3 minutes. Charts are in `docs/eval/figures/` (PNG, 200 dpi); rebuild them with `python -m src.eval.deck_figures`. Full numbers are in `docs/eval_summary.md`.
 
@@ -13,7 +13,7 @@ Four slides, about 3 minutes. Charts are in `docs/eval/figures/` (PNG, 200 dpi);
 **Say:**
 - We scored all 24 stocks on 5 dates, 4 weeks apart, July to October 2026. That is after the model's training cutoff, and every input is cut at the scoring date.
 - The measure is the rank correlation between the score and the next 4 weeks' return, within each sector.
-- The three lenses reach 0.19 to 0.23. The formula alone, with no Claude judgement, reaches 0.11.
+- The three lenses reach 0.18 to 0.21. The formula alone, with no Claude judgement, reaches 0.11.
 - Be honest about two things:
   - it is not statistically significant (5 periods);
   - plain low volatility does about as well, because these frameworks favour steady, high-quality companies.
@@ -25,8 +25,8 @@ Four slides, about 3 minutes. Charts are in `docs/eval/figures/` (PNG, 200 dpi);
 **Title:** Munger and Duan tiers are in order: fit > watch > does not fit
 
 **Say:**
-- "Fits the framework" companies beat their sector by 3.6% (Munger) and 3.8% (Duan) over the next 4 weeks. "Does not fit" companies lagged by 3 to 4%.
-- Buffett is the exception, by design: 30% of his lens is valuation, which says nothing about the next 4 weeks. Its "fits" tier has only 5 cases.
+- "Fits the framework" companies beat their sector by 3.7% (Munger) and 2.7% (Duan) over the next 4 weeks. "Does not fit" companies lagged by 3 to 4%. For Duan, the clear gap is between "does not fit" and the other two tiers.
+- Buffett is the exception, by design: 30% of his lens is valuation, which says nothing about the next 4 weeks. Its "fits" tier has only 8 cases.
 - We show tiers, not a 1-to-24 ranking. Scores near each other are within noise, and a tier changes only when the score crosses a boundary by 0.25 (about one change a week across the whole board).
 
 ## Slide 3. What does the knowledge base add?
@@ -53,7 +53,7 @@ Four slides, about 3 minutes. Charts are in `docs/eval/figures/` (PNG, 200 dpi);
 |---|---|---|---|
 | Market | Value did well | Cyclical, speculative led | Steady quality did well |
 | Horizon | 3 to 6 months | 3 to 6 months | 4 weeks |
-| Framework IC | about +0.05 | about −0.05 | +0.19 to +0.23 (within sector) |
+| Framework IC | about +0.05 | about −0.05 | +0.18 to +0.21 (within sector) |
 | Cards change it? | No | No | (not tested; cards always on) |
 
 **Say:**

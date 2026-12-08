@@ -25,6 +25,7 @@ The code version is `src/common/schema.py`; this page explains it. Change the sc
 | `news` | PM | news_id, ticker | date, published_at, headline, summary, url, publisher |
 | `cik_map` | ME (lulu) | ticker | cik, sec_name |
 | `filings` | ME (lulu) | ticker, accession | form, date, report_date, as_of (SEC acceptance time), items, url |
+| `filing_texts` | ME (lulu) | ticker, accession | form, date, as_of, text (Part III narrative of a late-filing notice, NT 10-Q / NT 10-K / NT 20-F; at most 4,000 characters), url |
 | `fundamentals` | ME (lulu) | ticker, taxonomy, concept, unit, period_start, date, accession | metric, value, fy, fp, form, as_of (filed) |
 | `events` | ME (lulu) | ticker, date, event_type, source | detail (earnings release = 8-K item 2.02) |
 | `macro_treasury` | ME (lulu) | date, tenor | yield_pct |
