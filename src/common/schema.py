@@ -37,6 +37,11 @@ TABLES = {
         "columns": ["ticker", "cik", "accession", "form", "date", "report_date", "as_of",
                     "items", "primary_doc", "url", "source", "ingested_at"],
     },
+    "filing_texts": {  # the narrative of late-filing notices (NT 10-Q / NT 10-K / NT 20-F, Part III)
+        "owner": "ME-lulu",
+        "key": ["ticker", "accession"],
+        "columns": ["ticker", "accession", "form", "date", "as_of", "text", "url", "source", "ingested_at"],
+    },
     "fundamentals": {
         "owner": "ME-lulu",
         "key": ["ticker", "taxonomy", "concept", "unit", "period_start", "date", "accession"],

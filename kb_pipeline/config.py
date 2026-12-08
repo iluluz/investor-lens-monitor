@@ -5,12 +5,16 @@
 import os
 from pathlib import Path
 
+from dotenv import load_dotenv
+
 # ---------------- 路径 ----------------
 # 用仓库根目录的绝对路径,这样从任何目录运行、或被 src/ 下的代码 import 时都能找到文件
 REPO_ROOT = Path(__file__).resolve().parents[1]
 ROOT = REPO_ROOT / "knowledge_base"
+load_dotenv(REPO_ROOT / ".env")
 MD_DIR = ROOT / "md"              # 去重后的 md 文件,按人物分文件夹,见 README
-# 向量库存放位置。可以用环境变量 KB_CHROMA_DIR 改到别处,比如仓库约定的 data/vectordb/
+# 向量库存放位置。可用环境变量 KB_CHROMA_DIR 改到别处,比如仓库约定的 data/vectordb/。Windows 上路径含中文时,
+# chromadb 读不了原文切块的 HNSW 索引(卡片库小,不受影响),要放到纯英文路径。
 CHROMA_DIR = Path(os.environ["KB_CHROMA_DIR"]).resolve() if os.environ.get("KB_CHROMA_DIR") else ROOT / "chroma_db"
 CARDS_DIR = ROOT / "cards"        # 卡片文件(审核后的 .yaml)
 CARDS_RAW = CARDS_DIR / "extracted" / "cards_raw.jsonl"          # 模型提取的原始结果
@@ -39,7 +43,7 @@ def _cards_hash() -> str:
     import hashlib
     h = hashlib.sha1()
     for p in sorted(CARDS_DIR.glob("*.yaml")):
-        h.update(p.read_bytes())
+        h.update(p.read_bytes().replace(b"\r\n", b"\n"))  # same hash on Windows (CRLF checkout) and Linux/Mac
     return h.hexdigest()[:8]
 
 
@@ -77,7 +81,7 @@ EXTRACT_WINDOW = 6000         # 每次交给模型的原文长度(字符)
 MAX_CARDS_PER_WINDOW = 3
 
 # ---------------- 检索 ----------------
-CARD_DISTANCE_THRESHOLD = 0.5  # 最相关卡片的距离超过这个值,就转去查原文。需用实际查询校准,见 README
+CARD_DISTANCE_THRESHOLD = 0.52  # 最相关卡片的距离超过这个值,就转去查原文。0.52 是用实际查询测试后定的
 DEDUP_DISTANCE = 0.12          # 同一人物的两张卡片距离小于这个值,视为重复
 
 
