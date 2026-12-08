@@ -466,7 +466,7 @@ def load_cards() -> dict:
                         "person": c.get("person", ""), "principle": c.get("principle", ""),
                         "quote": c.get("quote", ""), "source": c.get("source", ""),
                         "lens": c.get("lens", []), "date": str(c.get("date", "")),
-                        "explanation": c.get("explanation", ""),
+                        "explanation": c.get("explanation", ""), "when_to_use": c.get("when_to_use", ""),
                         "url": url, "source_label": label,
                     }
     except Exception as exc:  # noqa: BLE001
@@ -738,7 +738,6 @@ def first_sentence(text, limit: int = 180) -> str:
     return s if len(s) <= limit else s[: limit - 1].rstrip() + "…"
 
 
-_WORD = re.compile(r"[a-z]{3,}|[一-鿿]")
 _PERSON = {"buffett": "巴菲特", "munger": "芒格", "duan": "段永平"}
 _BUFFETT_AUTHOR = {"巴菲特", "buffett", "warren buffett"}
 _ISO_DATE = re.compile(r"\d{4}-\d{2}-\d{2}$")
@@ -757,25 +756,63 @@ def card_allowed(person, date, before_date: str | None) -> bool:
     return bool(_ISO_DATE.match(d)) and d <= limit
 
 
-def keyword_cards(cards: dict, investor: str, query: str, k: int = 5, before_date: str | None = None) -> list[dict]:
-    """Offline fallback when the vector DB isn't built locally: keyword overlap over the cards.
+_EN_WORD = re.compile(r"[a-z]{3,}")
+_CJK_RUN = re.compile(r"[一-鿿]{2,}")
+_STOP = set("the and for are was were what which who whom whose does did has have had this that these those with from "
+            "about into over under than then there their they them you your our out not but can could would should "
+            "say says said lens lenses investor investors card cards principle principles".split())
+# Most cards are written in Chinese: an English query also searches the Chinese term the cards use.
+_GLOSSARY = {
+    "circle of competence": "能力圈", "competence": "能力圈", "moat": "护城河", "moats": "护城河",
+    "margin of safety": "安全边际", "intrinsic value": "内在价值", "management": "管理层", "culture": "企业文化",
+    "benfen": "本分", "integrity": "诚信", "honesty": "诚信", "incentive": "激励", "incentives": "激励",
+    "valuation": "估值", "price": "价格", "risk": "风险", "debt": "负债", "leverage": "杠杆",
+    "buyback": "回购", "buybacks": "回购", "dividend": "分红", "capital allocation": "资本配置",
+    "pricing power": "定价权", "competition": "竞争", "competitor": "竞争", "long term": "长期",
+    "understand": "看懂", "simple": "简单", "brand": "品牌", "users": "用户", "customer": "客户",
+    "owner earnings": "所有者收益", "float": "浮存金", "insurance": "保险", "bank": "银行",
+    "technology": "技术", "mistake": "错误", "mistakes": "错误", "patience": "耐心", "compounding": "复利",
+    "retained earnings": "留存收益", "free cash flow": "自由现金流", "return on capital": "资本回报",
+    "inversion": "逆向", "invert": "逆向", "envy": "嫉妒", "leadership": "管理层", "ceo": "管理层",
+}
 
+
+def _query_terms(query: str) -> tuple[set, list]:
+    """(English words without stop words, Chinese phrases incl. glossary translations of the English terms)."""
+    q = str(query).lower()
+    words = {w for w in _EN_WORD.findall(q) if w not in _STOP}
+    phrases = _CJK_RUN.findall(q)
+    phrases += [zh for en, zh in _GLOSSARY.items() if re.search(rf"\b{re.escape(en)}\b", q)]
+    return words, list(dict.fromkeys(phrases))
+
+
+def keyword_cards(cards: dict, investor: str, query: str, k: int = 5, before_date: str | None = None) -> list[dict]:
+    """Offline fallback when the vector DB isn't built locally: keyword match over the cards.
+
+    Score: English words in common (stop words left out) + 3 per Chinese phrase found in the card
+    (the query's own Chinese, or the glossary term for an English one; else 1 per matching two-character piece).
+    Like Jack's retrieval, the lens's own investor's cards come first (by score), then other cards tagged
+    for the lens fill up.
     before_date is the scoring date; the Buffett cutoff is applied per card author (card_allowed).
     """
-    q = set(_WORD.findall(query.lower()))
+    words, phrases = _query_terms(query)
     person = _PERSON.get(investor, investor)
     hits = []
     for cid, c in cards.items():
         lens = c.get("lens") or []
-        if investor not in lens and c.get("person") not in (person, INVESTOR_NAMES.get(investor)):
+        own = c.get("person") in (person, INVESTOR_NAMES.get(investor))
+        if investor not in lens and not own:
             continue
         if not card_allowed(c.get("person"), c.get("date"), before_date):
             continue
-        text = " ".join(str(c.get(f, "")) for f in ("principle", "quote", "explanation")).lower()
-        score = len(q & set(_WORD.findall(text)))
+        text = " ".join(str(c.get(f, "")) for f in ("principle", "quote", "explanation", "when_to_use")).lower()
+        score = len(words & set(_EN_WORD.findall(text)))
+        for p in phrases:
+            score += 3 if p in text else sum(1 for i in range(len(p) - 1) if p[i:i + 2] in text)
         if score:
-            hits.append((score, cid, c))
-    hits.sort(key=lambda h: (-h[0], h[1]))
+            hits.append((score, not own, cid, c))
+    hits.sort(key=lambda h: (h[1], -h[0], h[2]))  # own investor's cards first, then by score, then id
+    hits = [(s, cid, c) for s, _, cid, c in hits]
     return [{"id": cid, "investor": investor, "source_id": c.get("source_label") or c.get("source", ""),
              "date": c.get("date", ""), "type": "card", "url": public_url(c.get("url", "")),
              "text": (c.get("quote") or "") + " | " + c.get("principle", "")}
