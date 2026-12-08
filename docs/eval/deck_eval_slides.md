@@ -8,7 +8,7 @@ Four slides, about 3 minutes. Charts are in `docs/eval/figures/` (PNG, 200 dpi);
 
 **Chart:** `ic_within_sector.png`
 
-**Title:** Claude's judgement nearly doubles the formula's signal
+**Title:** Claude's judgement lifts the signal from 0.11 to about 0.20
 
 **Say:**
 - We scored all 24 stocks on 5 dates, 4 weeks apart, July to October 2026. That is after the model's training cutoff, and every input is cut at the scoring date.

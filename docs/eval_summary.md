@@ -4,7 +4,7 @@ For: the team and the deck | From: lulu | 2026-12-08 (rescored with the news fix
 
 ## Headline
 
-- **Claude's qualitative judgement adds information.** Within each sector, the lens scores relate to the next 4 weeks' returns about twice as well as the formula alone (IC about 0.20 vs 0.11).
+- **Claude's qualitative judgement adds information.** Within each sector, the lens scores relate to the next 4 weeks' returns better than the formula alone: IC 0.18 to 0.21 vs 0.11 to 0.12, about 1.6 to 1.9 times.
 - **The signal comes from the judgement-heavy subscores:** risk, moat and management. Valuation adds almost nothing over 4 weeks.
 - **The lenses lean towards steady, high-quality companies.** Low volatility explains much of the return link, which fits these investors' style. With only 5 periods, this is directional evidence, not proof of excess returns.
 - **The daily monitor reads the news.**
@@ -28,7 +28,7 @@ For: the team and the deck | From: lulu | 2026-12-08 (rescored with the news fix
 - **Measure:** Spearman rank correlation (IC) between the score and the next 4 weeks' excess return.
   - *All 24* compares against the mean of all 24 stocks.
   - *Within sector* compares each stock against its own sector's mean. This removes sector bets (finance outperformed in this window).
-- **Cost:** about $0.0025 per call, so $0.18 a day for 24 companies × 3 runs. All backtests together cost about $2.
+- **Cost:** about $0.0025 per call, so $0.18 a day for 24 companies × 3 runs. Model calls so far cost about $4 in all; about $3 of that is the current lens version (backtests and daily runs).
 
 ## 1. Return signal (IC, 4 weeks)
 
@@ -115,7 +115,7 @@ AUC is the chance that a held company scores above a company not held; 0.5 means
 | Same input scored 3 times | Lens scores within 0.3; typical spread 0.1 (sd 0.10 for one run, 0.06 for the mean of 3) |
 | Tier changes per week | About 0.6 across 24 companies × 3 lenses, simulated with daily runs, mean of 3 and a 0.25 buffer. One run and a 0.1 buffer would give about 13. |
 | Failed or refused calls | 0 in about 1,500 calls |
-| Automatic output audit (2026-12-04) | Numbers not found in the input: 3, all weights or unit conversions (e.g. equity/assets 0.58 written as 58%). Quotes not in the cards: 0. Invented card ids: 0. Treasury-rule violations: 0. |
+| Automatic output audit (2026-12-04) | Numbers not found in the input: 3, all weights or unit conversions (e.g. equity/assets 0.26 written as 26%). Quotes not in the cards: 0. Invented card ids: 0. Treasury-rule violations: 0. |
 | Daily pipeline | Three GitHub Actions workflows run every weekday: SEC and macro data, then prices and news, then scoring and the report. All three were tested end to end on 2026-12-07. GitHub skipped the first scheduled runs that night, so `daily-score` now also has its own schedule (23:30 and 01:30 UTC): it fetches the data itself, and stops before any model call when the date is already scored. |
 
 ## 6. What the knowledge base adds (Jack's card tests)
