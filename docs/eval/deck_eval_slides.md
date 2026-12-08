@@ -8,7 +8,7 @@ Four slides, about 3 minutes. Charts are in `docs/eval/figures/` (PNG, 200 dpi);
 
 **Chart:** `ic_within_sector.png`
 
-**Title:** Claude's judgement doubles the formula's signal
+**Title:** Claude's judgement nearly doubles the formula's signal
 
 **Say:**
 - We scored all 24 stocks on 5 dates, 4 weeks apart, July to October 2026. That is after the model's training cutoff, and every input is cut at the scoring date.
@@ -25,9 +25,9 @@ Four slides, about 3 minutes. Charts are in `docs/eval/figures/` (PNG, 200 dpi);
 **Title:** Munger and Duan tiers are in order: fit > watch > does not fit
 
 **Say:**
-- "Fits the framework" companies beat their sector by 3.7% (Munger) and 2.7% (Duan) over the next 4 weeks. "Does not fit" companies lagged by 3 to 4%. For Duan, the clear gap is between "does not fit" and the other two tiers.
+- "Fits the framework" companies beat the average of the 24 stocks by 3.7% (Munger) and 2.7% (Duan) over the next 4 weeks. "Does not fit" companies lagged it by 3 to 4%. For Duan, the clear gap is between "does not fit" and the other two tiers.
 - Buffett is the exception, by design: 30% of his lens is valuation, which says nothing about the next 4 weeks. Its "fits" tier has only 8 cases.
-- We show tiers, not a 1-to-24 ranking. Scores near each other are within noise, and a tier changes only when the score crosses a boundary by 0.25 (about one change a week across the whole board).
+- We show tiers, not a 1-to-24 ranking. Scores near each other are within noise, and a tier changes only when the score crosses a boundary by 0.25 (about 0.6 changes a week across the whole board, simulated).
 
 ## Slide 3. What does the knowledge base add?
 
@@ -70,5 +70,5 @@ Four slides, about 3 minutes. Charts are in `docs/eval/figures/` (PNG, 200 dpi);
 |---|---|
 | Is this a trading signal? | No. It is a monitor of fit with three public frameworks. Across three test periods the link to returns changed sign, so we do not sell it as one. |
 | Could the model know the future? | All 5 dates are after its training cutoff (we probed it). Every input, including news and cards, is cut at the scoring date. |
-| Why are the three lenses so similar? | They share six subscores and differ mainly in weights (rank correlation 0.91 to 0.98). Lens-specific subscores are future work. |
+| Why are the three lenses so similar? | They share six subscores and differ mainly in weights (rank correlation 0.91 to 0.99). Lens-specific subscores are future work. |
 | Does Claude make things up? | An automatic audit checks every result: 0 invented card ids, 0 misquoted principles. |
